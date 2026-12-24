@@ -118,7 +118,7 @@ body.pb-mode main{max-width:1000px;padding:8px;margin:0 auto}
 .pb-l{grid-column:1;grid-row:1;border-radius:50%;background:#3f5f86;width:44px;height:44px}
 .pb-r{grid-column:3;grid-row:3;border-radius:50%;background:#8b4b51;width:44px;height:44px}
 .pb-small{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:158px}.pb-small button{height:34px;
-  border-radius:18px;font-size:7px}
+  border-radius:18px;font-size:7px;transform:scale(.9)}
 
 @media(max-width:760px),(orientation:portrait){
   .pb-shell{height:calc(100dvh - 80px);min-height:520px}
