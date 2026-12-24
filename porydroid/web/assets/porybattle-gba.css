@@ -104,12 +104,12 @@ body.pb-mode main{max-width:1000px;padding:8px;margin:0 auto}
   .pb-hud-title{position:absolute;left:50%;top:2px;transform:translateX(-50%);
     font-family:"Press Start 2P",monospace;font-size:8px;color:#8ed7ff;text-align:center;
     text-shadow:0 2px 3px #000}
-.pb-dpad{position:absolute;left:18px;bottom:4px;display:grid;
+.pb-dpad{position:absolute;left:6px;bottom:4px;display:grid;
   grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:3px;margin:0}
-.pb-face{position:absolute;right:18px;bottom:8px;display:grid;grid-template-columns:repeat(2,52px);gap:18px}
+.pb-face{position:absolute;right:6px;bottom:8px;display:grid;grid-template-columns:repeat(2,52px);gap:18px}
 .pb-small{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);
   display:grid;grid-template-columns:repeat(2,72px);gap:14px;width:auto}
-.pb-lr{position:absolute;right:18px;top:-2px;display:grid;grid-template-columns:repeat(2,68px);gap:16px;width:auto}
+.pb-lr{position:absolute;right:6px;top:-2px;display:grid;grid-template-columns:repeat(2,68px);gap:16px;width:auto}
 .pb-gamebtn{border:2px solid #55667d;background:#1d2b40;color:#eef5ff;font-family:"Press Start 2P",monospace;
   font-size:8px;border-radius:7px;box-shadow:0 4px 0 #080c13}.pb-gamebtn:active{transform:translateY(3px);
   box-shadow:0 1px 0 #080c13}.pb-up{grid-column:2;grid-row:1}.pb-left{grid-column:1;grid-row:2}
@@ -126,10 +126,10 @@ body.pb-mode main{max-width:1000px;padding:8px;margin:0 auto}
   .pb-menu{padding:20px}.pb-menu-grid{gap:8px}.pb-menu-card{height:120px}
   .pb-team-layout,.pb-pc-layout{grid-template-columns:180px 1fr}
   .pb-pc-grid{grid-template-columns:repeat(5,1fr)}
-  .pb-dpad{grid-template-columns:repeat(3,38px);grid-template-rows:repeat(3,38px)}
-  .pb-face{right:10px;bottom:8px;grid-template-columns:repeat(2,46px);gap:10px}
+  .pb-dpad{left:4px;grid-template-columns:repeat(3,38px);grid-template-rows:repeat(3,38px)}
+  .pb-face{right:4px;bottom:8px;grid-template-columns:repeat(2,46px);gap:10px}
   .pb-a,.pb-b{width:46px;height:46px}
-  .pb-lr{right:10px;top:-2px;grid-template-columns:repeat(2,54px);gap:8px}
+  .pb-lr{right:4px;top:-2px;grid-template-columns:repeat(2,54px);gap:8px}
   .pb-lr button{height:30px}
   .pb-small{bottom:8px;grid-template-columns:repeat(2,58px);gap:8px}
   .pb-small button{height:30px}
