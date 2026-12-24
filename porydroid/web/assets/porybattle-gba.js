@@ -15,16 +15,33 @@
     selectedSlot:{player:0,rival:0},
     pcIndex:0,
     pcBox:0,
+    pcFavoritesOnly:false,
     rivalBattleIndex:0,
     favorites:new Set(JSON.parse(localStorage.getItem("pb_favorites")||"[]")),
     settings:null,
     battleId:null,
     battleBusy:false,
-    legalActions:[]
+    legalActions:[],
+    battleActionIndex:0,
+    heldBattleKeys:new Set(),
+    battleFrameTimer:null
   };
 
   function esc(value){
     return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+
+  function pokemonShortName(value){
+    const name=String(value||"").trim();
+    if(!name||name.length<=12)return name;
+    const compactName=name.replace(/[()[\],.!:]/g," ");
+    const words=compactName
+      .split(/[\s\-_/]+/)
+      .filter(word=>word && !/^(de|del|la|las|el|los|the|of)$/i.test(word));
+    if(words.length>1){
+      return words.map(word=>word[0]).join("").toUpperCase();
+    }
+    return name.slice(0,11).replace(/\s+$/,"")+"…";
   }
 
   function spriteUrls(species){
@@ -60,7 +77,7 @@
       if(!row)return null;
       return {
         species:row.id,name:row.name,level:150,shiny:false,nature:"Seria",
-        ability:row.abilities?.[0]??0,item:0,
+        ability:0,abilitySlot:0,item:0,
         ivs:{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},
         evs:{hp:0,atk:252,def:0,spa:252,spd:0,spe:252},
         moves:(row.levelUpMoves||[]).slice(-4).map(entry=>Array.isArray(entry)?entry[1]:entry).filter(Boolean)
@@ -170,13 +187,12 @@
     if(!stage)return;
     document.getElementById("pb-room").textContent={
       menu:"TRE ES 3.1",player:"MI EQUIPO",rival:"EQUIPO RIVAL",
-      pc:"PC / POKÉMON",bag:"MOCHILA",settings:"AJUSTES",battle:"BATALLA"
+      pc:"PC / POKÉMON",settings:"AJUSTES",battle:"BATALLA"
     }[state.screen]||"PORYBATTLE";
 
     if(state.screen==="menu")stage.innerHTML=menuHtml();
     if(state.screen==="player"||state.screen==="rival")stage.innerHTML=teamHtml(state.screen);
     if(state.screen==="pc")stage.innerHTML=pcHtml();
-    if(state.screen==="bag")stage.innerHTML=bagHtml();
     if(state.screen==="settings")stage.innerHTML=settingsHtml();
     if(state.screen==="battle")stage.innerHTML=battleHtml();
   }
@@ -186,7 +202,6 @@
       ["rival","⚔","EQUIPO RIVAL","Combates TRE o rival personalizado"],
       ["pc","▦","POKÉMON DEL PC","Pokémon reales del SAVE"],
       ["player","★","MI EQUIPO","Equipo azul configurable"],
-      ["bag","▣","MOCHILA","Objetos disponibles"],
     ];
     return `<div class="pb-menu"><div class="pb-menu-title">SELECCIONA UNA OPCIÓN</div>
       <div class="pb-menu-grid">${cards.map((card,i)=>`<button class="pb-menu-card ${i===state.menuIndex?"selected":""}" data-screen="${card[0]}">
@@ -201,9 +216,11 @@
     const slots=team.map((item,index)=>{
       const species=item?speciesById(item.species)||item:null;
       const urls=species?spriteUrls(species):{icon:""};
+      const fullName=item?(item.name||species?.name||"Pokémon"):"Vacío";
+      const shortName=pokemonShortName(fullName);
       return `<button class="pb-team-slot ${isRival?"rival":""} ${selected===index?"selected":""}" data-slot="${index}">
         ${urls.icon?`<img src="${urls.icon}" alt="">`:"<span>—</span>"}
-        <div><strong>${item?esc(item.name||species?.name||"Pokémon"):"Vacío"}</strong><small>${item?"Nv. "+item.level:"Selecciona"}</small></div>
+        <div><strong title="${esc(fullName)}">${esc(shortName)}</strong><small>${item?"Nv. "+item.level:"Selecciona"}</small></div>
         ${item&&state.favorites.has(item.species)?'<span class="pb-team-star">★</span>':"<span></span>"}
       </button>`;
     }).join("");
@@ -215,33 +232,50 @@
     const moves=mon?.moves||[];
     const ivs=mon?.ivs||{};
     const evs=mon?.evs||{};
+    const species=mon?speciesById(mon.species):null;
+    const abilityRows=(species?.abilities||[]).map((id,index)=>{
+      const ability=(state.catalog?.abilities||[]).find(row=>row.id===Number(id));
+      return ability?{id,index,name:ability.name}:null;
+    }).filter(Boolean);
+    const currentAbilitySlot=Number(mon?.ability??mon?.abilitySlot??0)||0;
+    const currentAbility=abilityRows.find(row=>row.index===currentAbilitySlot)?.name
+      || abilityRows[0]?.name
+      || "Sin habilidad";
 
     return `<div class="pb-window"><div class="pb-window-head"><h2>${isRival?"EQUIPO RIVAL":"MI EQUIPO"}</h2><button class="pb-back" data-back>B / ATRÁS</button></div>
       <div class="pb-team-layout"><div class="pb-team-slots">${slots}</div>
       <div class="pb-editor">
         ${isRival?`<div class="pb-actions"><button class="pb-primary rival" data-pb-rival-dex>DEX DE COMBATES TRE</button><button class="pb-primary rival" data-pb-rival-clear>VACÍO</button></div>`:""}
         ${mon?`<div class="pb-editor-grid">
-          <label>Pokémon<select data-field="species">${speciesOptions}</select></label>
+          <label><span>Pokémon</span><div class="pb-picker-row"><select class="pb-dialog-select" data-field="species" data-pb-select-title="Pokémon">${speciesOptions}</select><span class="pb-picker-current" title="${esc(mon.name||speciesById(mon.species)?.name||"Seleccionar")}">${esc(pokemonShortName(mon.name||speciesById(mon.species)?.name||"Seleccionar"))}</span><button type="button" class="pb-picker-open" data-pb-picker data-picker-title="Pokémon" aria-label="Buscar Pokémon">▾</button></div></label>
           <label>Nivel<input data-field="level" type="number" min="1" max="150" value="${mon.level||50}"></label>
-          <label>Naturaleza<select data-field="nature">${natureOptions||`<option>${esc(mon.nature||"Seria")}</option>`}</select></label>
-          <label>Objeto<select data-field="item"><option value="0">Ninguno</option>${itemOptions}</select></label>
-          <label>Habilidad<input data-field="ability" value="${esc(mon.ability||"")}"></label>
+          <label><span>Naturaleza</span><div class="pb-picker-row"><select class="pb-dialog-select" data-field="nature" data-pb-select-title="Naturaleza">${natureOptions||`<option>${esc(mon.nature||"Seria")}</option>`}</select><span class="pb-picker-current">${esc(mon.nature||"Seria")}</span><button type="button" class="pb-picker-open" data-pb-picker data-picker-title="Naturaleza" aria-label="Buscar naturaleza">▾</button></div></label>
+          <label><span>Objeto</span><div class="pb-picker-row"><select class="pb-dialog-select" data-field="item" data-pb-select-title="Objeto"><option value="0">Ninguno</option>${itemOptions}</select><span class="pb-picker-current">${esc(state.catalog?.items?.find(row=>row.id===Number(mon.item))?.name||"Ninguno")}</span><button type="button" class="pb-picker-open" data-pb-picker data-picker-title="Objeto" aria-label="Buscar objeto">▾</button></div></label>
+          <label><span>Habilidad</span><div class="pb-picker-row"><select class="pb-dialog-select" data-field="ability" data-pb-select-title="Habilidad">${abilityRows.map(row=>`<option value="${row.index}" ${row.index===currentAbilitySlot?"selected":""}>${esc(row.name)}</option>`).join("")||'<option value="0">Sin habilidad</option>'}</select><span class="pb-picker-current">${esc(currentAbility)}</span><button type="button" class="pb-picker-open" data-pb-picker data-picker-title="Habilidad" aria-label="Buscar habilidad">▾</button></div></label>
           <label><span>Shiny</span><select data-field="shiny"><option value="false" ${mon.shiny?"":"selected"}>No</option><option value="true" ${mon.shiny?"selected":""}>Sí</option></select></label>
-        </div>        <div class="pb-moves">${[0,1,2,3].map(i=>`<label>Movimiento ${i+1}<select data-move="${i}"><option value="0" ${moves[i]?"" :"selected"}>Ninguno</option>${(state.catalog?.moves||[]).map(row=>`<option value="${row.id}" ${moves[i]===row.id?"selected":""}>${esc(row.name)}</option>`).join("")}</select></label>`).join("")}</div>
+        </div>        <div class="pb-moves">${[0,1,2,3].map(i=>{
+          const moveId=moves[i]||0;
+          const moveName=moveId?(state.catalog?.moves||[]).find(row=>row.id===moveId)?.name||"Ninguno":"Ninguno";
+          return `<label><span>Movimiento ${i+1}</span><div class="pb-picker-row"><select class="pb-dialog-select" data-move="${i}" data-pb-select-title="Movimiento ${i+1}"><option value="0" ${moves[i]?"" :"selected"}>Ninguno</option>${(state.catalog?.moves||[]).map(row=>`<option value="${row.id}" ${moves[i]===row.id?"selected":""}>${esc(row.name)}</option>`).join("")}</select><span class="pb-picker-current">${esc(moveName)}</span><button type="button" class="pb-picker-open" data-pb-picker data-picker-title="Movimiento ${i+1}" aria-label="Buscar movimiento ${i+1}">▾</button></div></label>`;
+        }).join("")}</div>
         <div class="pb-iv-grid">${["hp","atk","def","spa","spd","spe"].map(k=>`<label>${k.toUpperCase()}<input data-iv="${k}" type="number" min="0" max="31" value="${ivs[k]??31}"></label>`).join("")}</div>
         <div class="pb-iv-grid">${["hp","atk","def","spa","spd","spe"].map(k=>`<label>EV ${k.toUpperCase()}<input data-ev="${k}" type="number" min="0" max="252" step="4" value="${evs[k]??0}"></label>`).join("")}</div>
-        ${!isRival?`<div class="pb-actions"><button class="pb-primary" data-pb-favorite>★ FAVORITO PC</button></div>`:""}
+        ${!isRival?`<div class="pb-actions"><button class="pb-primary" data-pb-favorite>★ FAVORITO ACTUAL</button><button class="pb-primary" data-pb-pc-favorites>▦ FAVORITOS PC</button></div>`:""}
         <div class="pb-actions"><button class="pb-primary ${isRival?"rival":""}" data-pb-save-team>GUARDAR SLOT</button></div>`:"<div class='muted'>Selecciona un Pokémon o carga un favorito del PC.</div>"}
       </div></div></div>`;
   }
 
   function pcHtml(){
-    const pokemon=state.savePokemon||[];
+    const allPokemon=state.savePokemon||[];
+    const pokemon=state.pcFavoritesOnly
+      ? allPokemon.filter(row=>state.favorites.has(row.spec?.species))
+      : allPokemon;
     const boxCount=Math.max(1,Math.ceil(pokemon.length/30));
     state.pcBox=Math.max(0,Math.min(state.pcBox,boxCount-1));
     const start=state.pcBox*30;
     const visible=pokemon.slice(start,start+30);
-    const mon=pokemon[state.pcIndex]||visible[0]||null;
+    const selectedOriginal=(state.savePokemon||[])[state.pcIndex]||null;
+    const mon=visible.find(row=>row===selectedOriginal)||visible[0]||null;
     const species=mon?speciesById(mon.spec.species)||{name:mon.name,baseStats:mon.baseStats,types:mon.types}:null;
     const urls=species?spriteUrls(species):{icon:"",render:""};
 
@@ -257,21 +291,22 @@
     };
 
     return `<div class="pb-window"><div class="pb-window-head">
-      <h2>PC / CAJA ${state.pcBox+1}</h2>
+      <h2>${state.pcFavoritesOnly?"FAVORITOS PC":`PC / CAJA ${state.pcBox+1}`}</h2>
       <div style="display:flex;gap:6px"><button class="pb-back" data-pc-box-prev>◀ CAJA</button><button class="pb-back" data-pc-box-next>CAJA ▶</button><button class="pb-back" data-back>B / ATRÁS</button></div>
     </div>
       <div class="pb-pc-layout">
         <div class="pb-pc-grid">${visible.map((row,i)=>{
-          const actual=start+i;
+          const actual=(state.savePokemon||[]).indexOf(row);
           const monSpecies=speciesById(row.spec.species)||{name:row.name};
           const monUrls=spriteUrls(monSpecies);
-          return `<button class="pb-pc-mon ${row===mon?"selected":""} ${state.favorites.has(row.spec.species)?"favorite":""}" data-pc="${actual}">
-            ${monUrls.icon?`<img src="${monUrls.icon}" alt=""><span>${esc(row.name)}</span>`:`<span>${esc(row.name)}</span>`}
+          const fullName=row.name||monSpecies.name||"Pokémon";
+          const shortName=pokemonShortName(fullName);
+          return `<button class="pb-pc-mon ${row===mon?"selected":""} ${state.favorites.has(row.spec.species)?"favorite":""}" data-pc="${actual}" title="${esc(fullName)}">
+            ${monUrls.icon?`<img src="${monUrls.icon}" alt=""><span>${esc(shortName)}</span>`:`<span>${esc(shortName)}</span>`}
           </button>`;
         }).join("")||"<div>El SAVE no contiene Pokémon.</div>"}</div>
         <div class="pb-pc-detail">${mon?`
           ${urls.render?`<img src="${urls.render}" alt="">`:""}
-          ${urls.icon?`<img class="pb-pc-icon" src="${urls.icon}" alt="">`:""}
           ${mon.shiny?'<div class="pb-pc-shiny">★ SHINY</div>':""}
           <div class="pb-pc-name">${esc(mon.nickname||mon.name)}${mon.nickname&&mon.nickname!==mon.name?` <small>(${esc(mon.name)})</small>`:""}</div>
           <div class="muted" style="text-align:center">${esc((mon.types||[]).join(" / "))} · Nv. ${mon.level}</div>
@@ -290,12 +325,6 @@
           <button class="pb-primary" style="width:100%;margin-top:7px" data-pc-load>USAR EN MI EQUIPO</button>
         `:"<div>Selecciona un Pokémon del SAVE.</div>"}</div>
       </div></div>`;
-  }
-
-  function bagHtml(){
-    const items=state.catalog?.items||[];
-    return `<div class="pb-window"><div class="pb-window-head"><h2>MOCHILA</h2><button class="pb-back" data-back>B / ATRÁS</button></div>
-      <div class="pb-dex-list">${items.slice(0,120).map(item=>`<div class="pb-dex-item"><b>${esc(item.name)}</b><span>Objeto TRE</span></div>`).join("")}</div></div>`;
   }
 
   function battleDexHtml(){
@@ -328,14 +357,138 @@
 
   function battleHtml(){
     return `<div class="pb-battle"><div class="pb-battle-canvas-wrap"><canvas id="pb-rom-screen" width="240" height="160"></canvas>
-      <div class="pb-battle-status" id="pb-rom-status">Preparando batalla real…</div>
-      <div class="pb-battle-actions" id="pb-rom-actions"></div></div></div>`;
+      <div class="pb-battle-status" id="pb-rom-status">Motor real · inicializando…</div>
+      <button type="button" class="pb-battle-log" data-save-rom-log>GUARDAR LOG</button></div></div>`;
+  }
+
+  const battleKeyMasks={up:1<<4,down:1<<5,left:1<<6,right:1<<7,a:1<<8,b:1<<0,l:1<<10,r:1<<11,select:1<<2,start:1<<3};
+
+  async function sendBattleKeys(){
+    if(!state.battleId)return;
+    let mask=0;
+    state.heldBattleKeys.forEach(key=>{mask|=battleKeyMasks[key]||0});
+    try{await api("/api/porybattle/rom/input",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({battle_id:state.battleId,mask})});}
+    catch(_){}
+  }
+
+  function setBattleKey(key,pressed){
+    if(!state.battleId)return;
+    if(pressed)state.heldBattleKeys.add(key);else state.heldBattleKeys.delete(key);
+    sendBattleKeys();
+  }
+
+  function drawRomFrame(data){
+    const canvas=document.getElementById("pb-rom-screen");
+    if(canvas&&data&&data.rgba){
+      const bytes=Uint8Array.from(atob(data.rgba),c=>c.charCodeAt(0));
+      const source=document.createElement("canvas");
+      source.width=data.width||240;source.height=data.height||160;
+      const sourceContext=source.getContext("2d");
+      const image=sourceContext.createImageData(source.width,source.height);
+      image.data.set(bytes);sourceContext.putImageData(image,0,0);
+      const context=canvas.getContext("2d");
+      context.imageSmoothingEnabled=false;
+      context.clearRect(0,0,canvas.width,canvas.height);
+      context.drawImage(source,0,0,canvas.width,canvas.height);
+    }
+  }
+
+  async function saveRomLog(){
+    if(!state.battleId)return;
+    try{
+      const log=await api("/api/porybattle/rom/log",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({battle_id:state.battleId})});
+      const blob=new Blob([JSON.stringify(log,null,2)],{type:"application/json"});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");
+      link.href=url;link.download=`porybattle-${state.battleId}.json`;link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(error){
+      const status=document.getElementById("pb-rom-status");
+      if(status)status.textContent="Log: "+error.message;
+    }
+  }
+
+  function openSelectDialog(select,title){
+    if(!select)return;
+    if(typeof HTMLDialogElement==="undefined" || !HTMLDialogElement.prototype.showModal){
+      select.focus();
+      return;
+    }
+
+    const dialog=document.createElement("dialog");
+    dialog.className="pb-select-dialog";
+    dialog.innerHTML=`<div class="pb-select-head"><strong>${esc(title)}</strong><input class="pb-select-search" type="search" placeholder="Buscar..." autocomplete="off"><button type="button" class="pb-select-close" aria-label="Cerrar">×</button></div><div class="pb-select-options"></div>`;
+    document.body.append(dialog);
+
+    const search=dialog.querySelector(".pb-select-search");
+    const optionsBox=dialog.querySelector(".pb-select-options");
+    const close=()=>dialog.close();
+
+    const render=(query="")=>{
+      const needle=String(query).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+      optionsBox.innerHTML="";
+      [...select.options].forEach((option,index)=>{
+        const name=String(option.textContent).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+        if(needle && !name.includes(needle))return;
+        const button=document.createElement("button");
+        button.type="button";
+        button.className="pb-select-option"+(index===select.selectedIndex?" selected":"");
+        button.textContent=option.textContent;
+        button.addEventListener("click",()=>{
+          select.selectedIndex=index;
+          const row=select.closest(".pb-picker-row");
+          const current=row?.querySelector(".pb-picker-current");
+          if(current){
+            current.textContent=select.dataset.pbSelectTitle==="Pokémon"
+              ? pokemonShortName(option.textContent)
+              : option.textContent;
+            current.title=option.textContent;
+          }
+          select.dispatchEvent(new Event("input",{bubbles:true}));
+          select.dispatchEvent(new Event("change",{bubbles:true}));
+          close();
+        });
+        optionsBox.append(button);
+      });
+    };
+
+    dialog.querySelector(".pb-select-close").addEventListener("click",close);
+    dialog.addEventListener("click",event=>{
+      if(event.target===dialog)close();
+    });
+    dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+    search.addEventListener("input",()=>render(search.value));
+    render();
+    dialog.showModal();
+    requestAnimationFrame(()=>search.focus());
   }
 
   function bindGamepad(){
+    app.addEventListener("pointerdown",event=>{
+      const key=event.target.closest("[data-pbkey]");
+      if(key&&state.screen==="battle"){event.preventDefault();setBattleKey(key.dataset.pbkey,true);}
+    });
+    app.addEventListener("pointerup",event=>{
+      const key=event.target.closest("[data-pbkey]");
+      if(key&&state.screen==="battle")setBattleKey(key.dataset.pbkey,false);
+    });
+    app.addEventListener("pointercancel",()=>{state.heldBattleKeys.clear();sendBattleKeys();});
+
     app.addEventListener("click",async event=>{
       const key=event.target.closest("[data-pbkey]");
-      if(key){gameAction(key.dataset.pbkey);return;}
+      if(key){
+        if(state.screen==="battle"){setBattleKey(key.dataset.pbkey,true);setTimeout(()=>setBattleKey(key.dataset.pbkey,false),120);}
+        else gameAction(key.dataset.pbkey);
+        return;
+      }
+      if(event.target.closest("[data-save-rom-log]")){await saveRomLog();return;}
+      const picker=event.target.closest("[data-pb-picker]");
+      if(picker){
+        const row=picker.closest(".pb-picker-row");
+        const select=row?.querySelector("select");
+        openSelectDialog(select,picker.dataset.pickerTitle||"Seleccionar");
+        return;
+      }
       const back=event.target.closest("[data-back]");
       if(back){goBack();return;}
       const card=event.target.closest("[data-screen]");
@@ -358,6 +511,12 @@
       }
       if(event.target.closest("[data-pc-favorite]")){toggleFavoritePc();return;}
       if(event.target.closest("[data-pc-load]")){loadPcToTeam();return;}
+      if(event.target.closest("[data-pb-pc-favorites]")){
+        state.pcFavoritesOnly=true;
+        state.pcIndex=(state.savePokemon||[]).findIndex(row=>state.favorites.has(row.spec?.species));
+        if(state.pcIndex<0)state.pcIndex=0;
+        state.screen="pc";render();return;
+      }
       if(event.target.closest("[data-pb-favorite]")){toggleTeamFavorite();return;}
       if(event.target.closest("[data-pb-save-team]")){saveTeamEditor();return;}
       if(event.target.closest("[data-upload-rom]")){await uploadFile("rom");return;}
@@ -371,14 +530,52 @@
 
     window.addEventListener("keydown",event=>{
       if(!document.body.classList.contains("pb-mode"))return;
+      if(document.querySelector("dialog.pb-select-dialog[open]"))return;
       const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",z:"a",Z:"a",Enter:"a",x:"b",X:"b",Escape:"b",q:"l",Q:"l",w:"r",W:"r",Shift:"select",Enter:"a"," ":"start"};
       const key=map[event.key];
-      if(key){event.preventDefault();gameAction(key);}
+      if(key){
+        event.preventDefault();
+        if(state.screen==="battle")setBattleKey(key,true);
+        else gameAction(key);
+      }
     });
+    window.addEventListener("keyup",event=>{
+      if(!document.body.classList.contains("pb-mode"))return;
+      const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",z:"a",Z:"a",Enter:"a",x:"b",X:"b",Escape:"b",q:"l",Q:"l",w:"r",W:"r",Shift:"select"," ":"start"};
+      const key=map[event.key];
+      if(key&&state.screen==="battle"){event.preventDefault();setBattleKey(key,false);}
+    });
+
+    if(navigator.getGamepads){
+      let previous={};
+      setInterval(()=>{
+        if(!document.body.classList.contains("pb-mode"))return;
+        if(document.querySelector("dialog.pb-select-dialog[open]"))return;
+        const pad=navigator.getGamepads?.().find(item=>item);
+        if(!pad)return;
+        const current={
+          up:(pad.axes[1]||0)<-0.5||pad.buttons[12]?.pressed,
+          down:(pad.axes[1]||0)>0.5||pad.buttons[13]?.pressed,
+          left:(pad.axes[0]||0)<-0.5||pad.buttons[14]?.pressed,
+          right:(pad.axes[0]||0)>0.5||pad.buttons[15]?.pressed,
+          a:pad.buttons[0]?.pressed,
+          b:pad.buttons[1]?.pressed,
+          l:pad.buttons[4]?.pressed,
+          r:pad.buttons[5]?.pressed,
+          select:pad.buttons[8]?.pressed,
+          start:pad.buttons[9]?.pressed
+        };
+        ["up","down","left","right","a","b","l","r","select","start"].forEach(key=>{
+          if(current[key]&&!previous[key])gameAction(key);
+        });
+        previous=current;
+      },80);
+    }
   }
 
   function openScreen(screen){
-    state.screen=screen==="player"||screen==="rival"||screen==="pc"||screen==="bag"||screen==="settings"?screen:"menu";
+    state.screen=screen==="player"||screen==="rival"||screen==="pc"||screen==="settings"?screen:"menu";
+    if(screen==="pc")state.pcFavoritesOnly=false;
     if(screen==="settings")loadSettings();
     render();
   }
@@ -400,10 +597,10 @@
     }
     if(!["up","down","left","right","a","l","r"].includes(key))return;
     if(state.screen==="menu"){
-      if(key==="left"||key==="up")state.menuIndex=(state.menuIndex+3)%4;
-      if(key==="right"||key==="down")state.menuIndex=(state.menuIndex+1)%4;
+      if(key==="left"||key==="up")state.menuIndex=(state.menuIndex+2)%3;
+      if(key==="right"||key==="down")state.menuIndex=(state.menuIndex+1)%3;
       if(key==="a"){
-        const screens=["rival","pc","player","bag"];
+        const screens=["rival","pc","player"];
         openScreen(screens[state.menuIndex]);
       }
       render();return;
@@ -418,8 +615,9 @@
       render();return;
     }
     if(state.screen==="battle"){
-      if(key==="a"&&state.legalActions.length)applyRomAction(state.legalActions[0]);
-      if(key==="b")goBack();
+      setBattleKey(key,true);
+      setTimeout(()=>setBattleKey(key,false),120);
+      return;
     }
   }
 
@@ -463,7 +661,17 @@
     root.querySelectorAll("[data-field]").forEach(input=>{
       const field=input.dataset.field;
       let value=input.value;
-      if(field==="species"){value=Number(value);mon.species=value;mon.name=speciesById(value)?.name||mon.name;}
+      if(field==="species"){
+        value=Number(value);
+        mon.species=value;
+        mon.name=speciesById(value)?.name||mon.name;
+        const species=speciesById(value);
+        const slots=species?.abilities||[];
+        mon.ability=0;
+        mon.abilitySlot=0;
+        if(!slots.length){mon.ability=0;mon.abilitySlot=0;}
+      }
+      else if(field==="ability"){value=Number(value)||0;mon.ability=value;mon.abilitySlot=value;}
       else if(field==="level")mon.level=Math.max(1,Math.min(150,Number(value)||1));
       else if(field==="shiny")mon.shiny=value==="true";
       else if(field==="item")mon.item=Number(value)||0;
@@ -503,12 +711,14 @@
     if(!mon)return;
     const index=state.selectedSlot.player||0;
     const spec={...mon.spec};
-    state.playerTeam[index]={species:spec.species,name:mon.name,level:mon.level,shiny:mon.shiny,nature:mon.nature||"Seria",
-      ability:mon.ability?.id||spec.abilitySlot||0,item:spec.item||0,
+    const moves=(mon.moves||[]).map(move=>typeof move==="object"?move.id:Number(move)).filter(Boolean);
+    const abilitySlot=Number(mon.ability?.slot??spec.abilitySlot??0)||0;
+    state.playerTeam[index]={species:spec.species,name:mon.name||mon.nickname||speciesById(spec.species)?.name||"Pokémon",level:mon.level||50,shiny:mon.shiny||false,nature:mon.nature||"Seria",
+      ability:abilitySlot,abilitySlot,item:mon.item?.id||spec.item||0,
       ivs:mon.ivs||spec.ivs||{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},
       evs:mon.evs||spec.evs||{hp:0,atk:252,def:0,spa:252,spd:0,spe:252},
-      moves:(mon.moves||[]).map(move=>move.id).filter(Boolean)};
-    state.selectedSlot.player=(index+1)%6;
+      moves:moves.length?moves:[0,0,0,0]};
+    state.selectedSlot.player=index;
     state.screen="player";render();
   }
 
@@ -543,18 +753,38 @@
   function toRomTeam(team){
     return team.filter(Boolean).map((mon,index)=>{
       const species=speciesById(mon.species);
+      const foundNature=(state.catalog?.natures||[]).findIndex(row=>row.name===mon.nature);
+      const nature=foundNature>=0&&foundNature<25?foundNature:12;
+      const evKeys=["hp","atk","def","spa","spd","spe"];
+      const source=mon.evs||{};
+      const evs={};
+      let remaining=510;
+      for(const key of evKeys){
+        const value=Math.min(252,Math.max(0,Number(source[key]||0)||0));
+        evs[key]=Math.min(value,remaining);
+        remaining-=evs[key];
+      }
       return {
         species:Number(mon.species),level:Number(mon.level||50),item:Number(mon.item||0),
         moves:(mon.moves||[]).map(Number).filter(Boolean).slice(0,4),
-        abilitySlot:Number(mon.ability||1)||1,nature:15,shiny:Boolean(mon.shiny),
+        abilitySlot:Number(mon.abilitySlot??mon.ability??0)||0,nature,natureName:mon.nature||"Seria",shiny:Boolean(mon.shiny),
         gender:"",nickname:mon.name||species?.name||"",friendship:null,ppBonuses:0,seed:index,
         ivs:mon.ivs||{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},
-        evs:mon.evs||{hp:0,atk:0,def:0,spa:0,spd:0,spe:252}
+        evs
       };
     });
   }
 
   async function startBattleSequence(){
+    document.body.classList.add("pb-battle-landscape");
+    try{
+      if(document.documentElement.requestFullscreen && !document.fullscreenElement){
+        await document.documentElement.requestFullscreen();
+      }
+      if(screen.orientation?.lock){
+        await screen.orientation.lock("landscape").catch(()=>{});
+      }
+    }catch(_){}
     state.screen="battle";
     render();
     const stage=document.getElementById("pb-stage");
@@ -578,40 +808,39 @@
       const data=await api("/api/porybattle/rom/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       state.battleId=data.battle_id;
       renderRomBattle(data);
+      startRomFrameLoop();
     }catch(error){
       if(status)status.textContent="Motor ROM: "+error.message;
     }
   }
 
-  function renderRomBattle(data){
-    const canvas=document.getElementById("pb-rom-screen");
-    if(canvas&&data.frame&&data.frame.rgba){
-      const bytes=Uint8Array.from(atob(data.frame.rgba),c=>c.charCodeAt(0));
-      const source=document.createElement("canvas");
-      source.width=data.frame.width||240;source.height=data.frame.height||160;
-      const sourceContext=source.getContext("2d");
-      const image=sourceContext.createImageData(source.width,source.height);
-      image.data.set(bytes);sourceContext.putImageData(image,0,0);
-      const context=canvas.getContext("2d");
-      context.imageSmoothingEnabled=false;
-      context.clearRect(0,0,canvas.width,canvas.height);
-      context.drawImage(source,0,0,canvas.width,canvas.height);
+  function startRomFrameLoop(){
+    if(state.battleFrameTimer)clearInterval(state.battleFrameTimer);
+    state.battleFrameTimer=setInterval(async()=>{
+      if(!state.battleId||state.screen!=="battle")return;
+      try{
+        const data=await api("/api/porybattle/rom/frame",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({battle_id:state.battleId,frames:2})});
+        drawRomFrame(data);
+      }catch(_){}
+    },32);
+  }
+
+  function highlightBattleAction(){
+    const status=document.getElementById("pb-rom-status");
+    const action=state.legalActions[state.battleActionIndex];
+    if(status&&action){
+      const label=action.name||action.kind||("Acción "+(state.battleActionIndex+1));
+      const pp=action.pp!==undefined?` · PP ${action.pp}`:"";
+      status.textContent=`A · ${label}${pp}`;
     }
+  }
+
+  function renderRomBattle(data){
+    if(data.frame)drawRomFrame(data.frame);
     const status=document.getElementById("pb-rom-status");
     if(status){
       const phase=data.state?.phase||"—";
-      status.textContent=phase==="ended"?"Batalla finalizada":"Motor real · "+phase;
-    }
-    const actions=document.getElementById("pb-rom-actions");
-    if(actions){
-      state.legalActions=(data.legal_actions||[]).slice(0,8);
-      actions.innerHTML=state.legalActions.map((action,i)=>{
-        const label=action.name||action.kind||("Acción "+(i+1));
-        return `<button data-rom-action="${i}">${esc(label)}</button>`;
-      }).join("");
-      actions.querySelectorAll("[data-rom-action]").forEach((button,i)=>{
-        button.onclick=()=>applyRomAction((data.legal_actions||[])[i]);
-      });
+      status.textContent=phase==="ended"?"Batalla finalizada":"Motor ROM real";
     }
   }
 
@@ -628,8 +857,13 @@
   }
 
   async function resetBattle(){
+    if(state.battleFrameTimer){clearInterval(state.battleFrameTimer);state.battleFrameTimer=null;}
     if(state.battleId){
       try{await api("/api/porybattle/rom/reset",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});}catch(_){}
+    }
+    document.body.classList.remove("pb-battle-landscape");
+    if(screen.orientation?.unlock){
+      try{screen.orientation.unlock();}catch(_){}
     }
     state.battleId=null;state.screen="menu";render();
   }

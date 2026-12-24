@@ -26,6 +26,9 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("PORYDROID_HOME", str(ROOT))
 os.environ.setdefault("TRE_SIM", str(ROOT / "vendor" / "simulador-tre"))
 os.environ.setdefault("PORYBATTLE_DRIVER", str(ROOT / "vendor" / "porybattle_rom" / "driver.js"))
+DEFAULT_ROM = ROOT / "PkmnTeamRocket.gba"
+if DEFAULT_ROM.is_file():
+    os.environ.setdefault("TRE_ROM", str(DEFAULT_ROM))
 
 UPLOAD_DIR = ROOT / "uploads" / "porybattle"
 UPLOAD_CONFIG = UPLOAD_DIR / "config.json"
@@ -430,6 +433,9 @@ def _porybattle_status():
             "configured": rom_path.is_file(),
             "name": rom.get("name") or rom_path.name,
             "size": rom.get("size"),
+            "cached": rom_path.is_file(),
+            "ready": bool(rom_path.is_file() and os.environ.get("TRE_ROM")),
+            "sha1": rom.get("sha1"),
         },
         "save": {
             "configured": save_path.is_file(),
@@ -458,6 +464,12 @@ def _porybattle_save_specs():
     item_rows = json.loads((catalog_dir / "items.json").read_text(encoding="utf-8"))
     ability_rows = json.loads((catalog_dir / "abilities.json").read_text(encoding="utf-8"))
     species_by_id = {row["id"]: row for row in species_rows}
+    form_names = {}
+    form_path = ROOT / "data" / "tre" / "oleada2" / "forms_index_tre.json"
+    if form_path.is_file():
+        for species_row in json.loads(form_path.read_text(encoding="utf-8")):
+            for form in species_row.get("forms") or []:
+                form_names[int(form["form_id"])] = form["name"]
     move_by_id = {row["id"]: row for row in move_rows}
     item_by_id = {row["id"]: row for row in item_rows}
     ability_by_id = {row["id"]: row for row in ability_rows}
@@ -487,17 +499,23 @@ def _porybattle_save_specs():
             })
         item = item_by_id.get(spec.get("item"))
         ability = ability_by_id.get(habilidad.get("id"))
+        item_name = (item or {}).get("name") or ""
+        if spec.get("item") in (None, 0) or item_name in ("", "????", "????????"):
+            item_name = "Ninguno"
+        meta_item = meta.get("objeto") or ""
+        if meta_item in ("", "????", "????????"):
+            meta_item = "Ninguno"
         pokemon.append({
             "index": index,
-            "name": (species or {}).get("name") or rich.get("nombre") or str(spec.get("species")),
-            "nickname": rich.get("apodo") or rich.get("nombre") or "",
+            "name": form_names.get(spec.get("species"), (species or {}).get("name") or rich.get("nombre") or str(spec.get("species"))),
+            "nickname": rich.get("apodo") or form_names.get(spec.get("species"), rich.get("nombre") or ""),
             "level": spec.get("level", 1),
             "location": location,
             "nature": nature.get("nombre") or "",
             "natureIndex": spec.get("nature"),
             "item": {
                 "id": spec.get("item"),
-                "name": (item or {}).get("name") or meta.get("objeto") or "Ninguno",
+                "name": item_name if item_name != "Ninguno" else meta_item,
             },
             "ability": {
                 "id": habilidad.get("id"),
@@ -525,8 +543,46 @@ def _showdown_key(value):
     return re.sub(r"[^a-z0-9]", "", str(value or "").lower())
 
 
+def _parse_tre_evs(value):
+    evs = {"hp": 0, "atk": 0, "def": 0, "spa": 0, "spd": 0, "spe": 0}
+    aliases = {
+        "ps": "hp", "hp": "hp", "vida": "hp",
+        "at": "atk", "atq": "atk", "ataque": "atk", "atk": "atk",
+        "def": "def", "defensa": "def",
+        "vel": "spe", "velocidad": "spe", "spe": "spe",
+        "atesp": "spa", "atqesp": "spa", "atataqueespecial": "spa",
+        "especial": "spa", "spa": "spa",
+        "defesp": "spd", "defensaespecial": "spd", "spd": "spd",
+    }
+    for match in re.findall(r"(\d+)\s*([A-Za-zÁÉÍÓÚáéíóú.\s]+)", str(value or ""), re.I):
+        amount, label = match
+        key = _showdown_key(label)
+        if key in aliases:
+            evs[aliases[key]] = int(amount)
+    return evs
+
+
+def _clamp_player_evs(team):
+    keys = ("hp", "atk", "def", "spa", "spd", "spe")
+    for mon in team or []:
+        evs = {key: min(252, max(0, int((mon.get("evs") or {}).get(key, 0) or 0))) for key in keys}
+        remaining = 510
+        for key in keys:
+            value = min(evs[key], remaining)
+            evs[key] = value
+            remaining -= value
+        mon["evs"] = evs
+    return team
+
+
 def _porybattle_catalogs():
     catalog_dir = ROOT / "vendor" / "simulador-tre" / "out" / "catalogos"
+    form_names = {}
+    form_path = ROOT / "data" / "tre" / "oleada2" / "forms_index_tre.json"
+    if form_path.is_file():
+        for species_row in json.loads(form_path.read_text(encoding="utf-8")):
+            for form in species_row.get("forms") or []:
+                form_names[int(form["form_id"])] = form["name"]
     names = {}
     for kind in ("species", "moves", "abilities", "items"):
         path = catalog_dir / f"{kind}.json"
@@ -535,7 +591,7 @@ def _porybattle_catalogs():
             names[kind] = [
                 {
                     "id": row["id"],
-                    "name": row["name"],
+                    "name": form_names.get(row["id"], row["name"]),
                     "baseStats": row.get("baseStats") or {},
                     "types": row.get("types") or [],
                     "category": row.get("category"),
@@ -583,9 +639,16 @@ def _porybattle_battle_dex():
     species_rows = json.loads((catalog_dir / "species.json").read_text(encoding="utf-8"))
     move_rows = json.loads((catalog_dir / "moves.json").read_text(encoding="utf-8"))
     item_rows = json.loads((catalog_dir / "items.json").read_text(encoding="utf-8"))
-    species_by_name = {
-        _showdown_key(row["name"]): row
-        for row in species_rows
+    ability_rows = json.loads((catalog_dir / "abilities.json").read_text(encoding="utf-8"))
+    species_by_id = {row["id"]: row for row in species_rows}
+    ability_by_name = {_showdown_key(row["name"]): row for row in ability_rows}
+    forms_path = ROOT / "data" / "tre" / "oleada2" / "forms_index_tre.json"
+    form_index = json.loads(forms_path.read_text(encoding="utf-8")) if forms_path.is_file() else []
+    forms_by_species = {row["species_id"]: row for row in form_index}
+    base_by_name = {
+        _showdown_key(row["name"]): species_by_id[row["species_id"]]
+        for row in form_index
+        if species_by_id.get(row["species_id"])
     }
     move_by_name = {
         _showdown_key(row["name"]): row
@@ -602,31 +665,70 @@ def _porybattle_battle_dex():
     for battle in raw.get("battles", []):
         team = []
         for mon in battle.get("equipo", []):
-            species = species_by_name.get(_showdown_key(mon.get("especie") or mon.get("nombre")))
+            base_name = mon.get("especie") or mon.get("nombre") or ""
+            species = base_by_name.get(_showdown_key(base_name))
+            if not species:
+                species = species_by_id.get(next((r["id"] for r in species_rows
+                                                  if r["name"] == base_name), 0))
             if not species:
                 continue
+
+            species_id = species["id"]
+            form_row = forms_by_species.get(species_id)
+            if form_row:
+                explicit_index = mon.get("forma_index")
+                selected_form = None
+                try:
+                    explicit_index = int(explicit_index)
+                except (TypeError, ValueError):
+                    explicit_index = 0
+                if explicit_index > 0 and explicit_index < len(form_row["forms"]):
+                    selected_form = form_row["forms"][explicit_index]
+                else:
+                    candidate = str(mon.get("nombre") or "").strip().casefold()
+                    selected_form = next(
+                        (form for form in form_row["forms"][1:]
+                         if str(form["name"]).strip().casefold() == candidate),
+                        None,
+                    )
+                if selected_form:
+                    selected_species = species_by_id.get(selected_form["form_id"])
+                    if selected_species:
+                        species = selected_species
+                        species_id = selected_species["id"]
+
             moves = []
             for move_name in mon.get("movimientos", []):
                 move = move_by_name.get(_showdown_key(move_name))
                 if move:
                     moves.append(move["id"])
             item = item_by_name.get(_showdown_key(mon.get("objeto")))
-            ability_slot = 1
+            ability = ability_by_name.get(_showdown_key(mon.get("habilidad")))
+            ability_slot = 0
+            if ability:
+                try:
+                    ability_slot = (species.get("abilities") or []).index(ability["id"])
+                except (ValueError, AttributeError):
+                    ability_slot = 0
+            name = mon.get("nombre") or species["name"]
+            if mon.get("forma_index") in (0, None) and form_row:
+                name = species["name"]
             team.append({
-                "species": species["id"],
+                "species": species_id,
                 "level": int(mon.get("nivel") or 50),
                 "item": item["id"] if item else 0,
                 "moves": moves[:4],
                 "abilitySlot": ability_slot,
-                "nature": 15,
+                "ability": ability["name"] if ability else "",
+                "nature": mon.get("naturaleza") or "Seria",
                 "shiny": False,
                 "gender": "",
-                "nickname": mon.get("nombre") or species["name"],
+                "nickname": name,
                 "friendship": None,
                 "ppBonuses": 0,
                 "seed": battles.__len__(),
                 "ivs": {"hp": 31, "atk": 31, "def": 31, "spe": 31, "spa": 31, "spd": 31},
-                "evs": {"hp": 0, "atk": 0, "def": 0, "spe": 0, "spa": 0, "spd": 0},
+                "evs": _parse_tre_evs(mon.get("evs")),
             })
         if team:
             battles.append({
@@ -666,6 +768,26 @@ def _porybattle_settings_load():
     return {**defaults, **saved}
 
 
+def _validate_porybattle_rom(path: Path):
+    sim = os.environ.get("TRE_SIM")
+    driver = os.environ.get("PORYBATTLE_DRIVER")
+    if not sim or not Path(sim).is_dir():
+        raise UploadError("faltan los archivos del simulador TRE")
+    if not driver or not Path(driver).is_file():
+        raise UploadError("falta el conductor PoryBattle-ROM")
+    try:
+        from plugins.porybattle.rom.porybattle_rom_client import RomBattleClient, RomError
+
+        client = RomBattleClient(rom=str(path), sim=sim, driver=driver, timeout=30.0, init_timeout=120.0)
+        client.init()
+        client.close()
+        return True
+    except RomError as exc:
+        raise UploadError(f"la ROM no pudo inicializarse: {exc}") from exc
+    except (OSError, ValueError) as exc:
+        raise UploadError(f"la ROM no pudo cargarse: {exc}") from exc
+
+
 def _handle_porybattle_upload(handler):
     uploaded = None
     try:
@@ -683,8 +805,22 @@ def _handle_porybattle_upload(handler):
             _move_upload_atomic(target, uploaded)
             uploaded = None
             os.environ["TRE_ROM"] = str(target)
+            try:
+                _validate_porybattle_rom(target)
+            except UploadError:
+                os.environ.pop("TRE_ROM", None)
+                try:
+                    target.unlink()
+                except OSError:
+                    pass
+                raise
             config = _load_upload_config()
-            config["rom"] = {"path": str(target), "name": safe_name, "size": size}
+            config["rom"] = {
+                "path": str(target),
+                "name": safe_name,
+                "size": size,
+                "sha1": hashlib.sha1(target.read_bytes()).hexdigest(),
+            }
             _write_json_atomic(UPLOAD_CONFIG, config)
             return _json(handler, 200, {
                 "ok": True, "kind": "rom", "name": safe_name,
@@ -1693,6 +1829,7 @@ class Handler(SimpleHTTPRequestHandler):
                 player = (data or {}).get("player")
                 if isinstance(player, list) and player:
                     teams["player"] = player
+                teams["player"] = _clamp_player_evs(teams["player"])
                 enemy = (data or {}).get("enemy")
                 if isinstance(enemy, list) and enemy:
                     teams["enemy"] = enemy
@@ -1725,6 +1862,35 @@ class Handler(SimpleHTTPRequestHandler):
                     "result": result,
                     **payload,
                 })
+            except (OSError, ValueError, RomError) as exc:
+                return _json(self, 422, {"error": str(exc)})
+        if path == "/api/porybattle/rom/input":
+            battle_id = (data or {}).get("battle_id")
+            client = _ROM_BATTLES.get(battle_id)
+            if client is None:
+                return _json(self, 404, {"error": "combate ROM no encontrado"})
+            try:
+                mask = int((data or {}).get("mask") or 0)
+                return _json(self, 200, client.set_keys(mask))
+            except (OSError, ValueError, RomError) as exc:
+                return _json(self, 422, {"error": str(exc)})
+        if path == "/api/porybattle/rom/frame":
+            battle_id = (data or {}).get("battle_id")
+            client = _ROM_BATTLES.get(battle_id)
+            if client is None:
+                return _json(self, 404, {"error": "combate ROM no encontrado"})
+            try:
+                frames = int((data or {}).get("frames") or 2)
+                return _json(self, 200, client.run_frames(frames))
+            except (OSError, ValueError, RomError) as exc:
+                return _json(self, 422, {"error": str(exc)})
+        if path == "/api/porybattle/rom/log":
+            battle_id = (data or {}).get("battle_id")
+            client = _ROM_BATTLES.get(battle_id)
+            if client is None:
+                return _json(self, 404, {"error": "combate ROM no encontrado"})
+            try:
+                return _json(self, 200, client.log())
             except (OSError, ValueError, RomError) as exc:
                 return _json(self, 422, {"error": str(exc)})
         if path == "/api/porybattle/rom/reset":

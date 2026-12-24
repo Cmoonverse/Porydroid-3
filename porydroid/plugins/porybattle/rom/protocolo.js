@@ -7,7 +7,7 @@
 // método desconocido, llamada antes de init) que nunca vienen del emulador.
 const path = require("path");
 
-const METHODS = ["init", "start", "state", "framebuffer", "legal_actions", "unsupported_actions", "apply", "apply_turn", "log", "replay", "close", "ping"];
+const METHODS = ["init", "start", "state", "framebuffer", "set_keys", "run_frames", "legal_actions", "unsupported_actions", "apply", "apply_turn", "log", "replay", "close", "ping"];
 
 function errorOf(e) {
   const type = e && e.name === "UnsupportedAction" ? "UnsupportedAction" : (e && e.name === "ProtocolError" ? "ProtocolError" : "Error");
@@ -20,6 +20,7 @@ class ProtocolError extends Error { constructor(m) { super(m); this.name = "Prot
 // opts: { fake: bool, driverPath: ruta a driver.js (modo real) }
 function createHandler(opts = {}) {
   let lib = null, loadedSim = null, battle = null, closed = false;
+  let inputLog = [];
   const fakeOnly = {
     _sleep: async p => { await new Promise(r => setTimeout(r, (p && p.ms) || 0)); return { slept: (p && p.ms) || 0 }; },
     _crash: () => process.exit(3),
@@ -53,7 +54,32 @@ function createHandler(opts = {}) {
     switch (method) {
       case "start": {
         if (!p || !Array.isArray(p.player) || !Array.isArray(p.enemy)) throw new Error("start: player y enemy deben ser listas de specs");
-        const phase = battle.start(p.player, p.enemy, p.difficulty || "normal", p.idleFrames || 0, !!p.double);
+        const keys = ["hp", "atk", "def", "spa", "spd", "spe"];
+        const clampPlayer = (team) => (team || []).map((mon) => {
+          const source = mon && mon.evs ? mon.evs : {};
+          const evs = {};
+          for (const key of keys) evs[key] = Math.min(252, Math.max(0, Number(source[key] || 0) | 0));
+          let remaining = 510;
+          for (const key of keys) {
+            const value = Math.min(evs[key], remaining);
+            evs[key] = value;
+            remaining -= value;
+          }
+          return { ...mon, evs };
+        });
+        const player = clampPlayer(p.player);
+        let enemy = p.enemy;
+        if (!opts.fake) {
+          const evmod = require(path.resolve(__dirname, "../node_extensions/evs_over_510.js"));
+          const species = battle.e && battle.e.catalog ? battle.e.catalog.species : [];
+          const baseStatsBySpeciesId = new Map((species || []).map((row) => [row.id, row.baseStats || {}]));
+          enemy = evmod.prepareTeam(enemy, baseStatsBySpeciesId);
+          if (!battle._porydroidEvsInstalled) {
+            evmod.installEvsOver510(battle);
+            battle._porydroidEvsInstalled = true;
+          }
+        }
+        const phase = battle.start(player, enemy, p.difficulty || "normal", p.idleFrames || 0, !!p.double);
         return { phase };
       }
       case "state": return battle.state();
@@ -64,11 +90,35 @@ function createHandler(opts = {}) {
         battle.e.run(1, true);
         return { width: 240, height: 160, rgba: Buffer.from(battle.e.framebuffer()).toString("base64") };
       }
+      case "set_keys": {
+        if (!battle.e || typeof battle.e.setKeys !== "function") throw new Error("set_keys: el emulador no expone entrada");
+        const mask = Math.max(0, Math.min(0xffff, Number(p.mask || 0) | 0));
+        battle.e.setKeys(mask);
+        inputLog.push({ frame: battle.frames || 0, mask });
+        if (inputLog.length > 100000) inputLog.shift();
+        return { ok: true, mask };
+      }
+      case "run_frames": {
+        if (!battle.e || typeof battle.e.run !== "function" || typeof battle.e.framebuffer !== "function") {
+          throw new Error("run_frames: el emulador no expone ejecución");
+        }
+        const frames = Math.max(1, Math.min(120, Number(p.frames || 1) | 0));
+        battle.e.run(frames, true);
+        return {
+          width: 240,
+          height: 160,
+          rgba: Buffer.from(battle.e.framebuffer()).toString("base64"),
+          state: battle.state ? battle.state() : null,
+        };
+      }
       case "legal_actions": return battle.legalActions();
       case "unsupported_actions": return battle.unsupportedActions();
       case "apply": if (!p || !p.action) throw new Error("apply: falta action"); return battle.apply(p.action);
       case "apply_turn": if (!p || !Array.isArray(p.actions)) throw new Error("apply_turn: falta actions (lista)"); return battle.applyTurn(p.actions);
-      case "log": return battle.log();
+      case "log": {
+        const log = battle.log();
+        return { ...log, input: inputLog };
+      }
       case "replay": if (!p || !p.log) throw new Error("replay: falta log"); return battle.replay(p.log);
     }
   }

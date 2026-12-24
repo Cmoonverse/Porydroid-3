@@ -54,10 +54,37 @@ class Catalogos:
         self.abilities = {a["id"]: a for a in c("abilities")}
         self.experience = c("experience")
         self.directorio = directorio
+        self.formas_por_id = {}
+        raiz = os.path.abspath(os.path.join(directorio, "..", "..", "..", ".."))
+        forms_path = os.path.join(raiz, "data", "tre", "oleada2", "forms_index_tre.json")
+        if os.path.isfile(forms_path):
+            try:
+                with open(forms_path, encoding="utf-8") as f:
+                    for species_row in json.load(f):
+                        for form in species_row.get("forms") or []:
+                            form_id = form.get("form_id")
+                            if form_id is not None:
+                                self.formas_por_id[int(form_id)] = {
+                                    "name": form.get("name") or species_row["name"],
+                                    "species_id": species_row["species_id"],
+                                    "form_key": form.get("form_key") or "base",
+                                }
+            except (OSError, json.JSONDecodeError, KeyError, TypeError):
+                self.formas_por_id = {}
 
     def nombre(self, tabla, id_):
         x = getattr(self, tabla).get(id_)
         return x["name"] if x else None
+
+    def nombre_forma(self, id_):
+        form = self.formas_por_id.get(int(id_))
+        if form:
+            return form["name"]
+        species = self.species.get(int(id_))
+        return species["name"] if species else None
+
+    def forma(self, id_):
+        return self.formas_por_id.get(int(id_))
 
 
 def cargar_charmap(ruta):
@@ -205,6 +232,8 @@ def resolver(r, cat, ubicacion):
     """Completa un registro válido: nivel, naturaleza, habilidad, género, spec. Devuelve el Pokémon exportable."""
     sp = cat.species[r["especie_id"]]
     base = sp["baseStats"]
+    nombre_forma = cat.nombre_forma(r["especie_id"])
+    forma = cat.forma(r["especie_id"]) or {}
     adv = []
     # --- nivel
     nivel_exp = nivel_por_experiencia(cat, sp, r["exp"])
@@ -271,7 +300,10 @@ def resolver(r, cat, ubicacion):
         problemas.append("objeto fuera del catálogo")
     return dict(
         ubicacion=ubicacion, estado="datos_invalidos" if problemas else "valido",
-        nombre=sp["name"], especie_id=r["especie_id"], apodo=r["apodo"],
+        nombre=nombre_forma or sp["name"], especie_id=r["especie_id"], apodo=r["apodo"],
+        forma=dict(id=r["especie_id"], nombre=nombre_forma or sp["name"],
+                   especie_base=forma.get("species_id") or r["especie_id"],
+                   clave=forma.get("form_key") or "base"),
         spec=spec,
         origen=dict(naturaleza=nat_origen, habilidad=hab_origen, nivel=nivel_origen),
         naturaleza=dict(indice=nat, nombre=NATURES_ES[nat] if nat < 25 else None, **nat_detalle),

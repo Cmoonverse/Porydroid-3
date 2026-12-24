@@ -74,6 +74,28 @@ class PoryBattleCatalogTests(unittest.TestCase):
         )
         self.assertIn("hp", catalogs["species"][0]["baseStats"])
 
+    def test_battle_team_resolves_base_forms_items_and_abilities(self):
+        battles = webapp._porybattle_battle_dex()["battles"]
+        by_id = {battle["id"]: battle for battle in battles}
+
+        tyranitar = by_id["arch7-s2-main-001"]["team"][0]
+        self.assertEqual(tyranitar["species"], 248)
+        self.assertEqual(tyranitar["ability"], "Chorro Arena")
+        self.assertEqual(tyranitar["item"], 501)
+        self.assertEqual(tyranitar["evs"], {
+            "hp": 0, "atk": 252, "def": 6, "spa": 0, "spd": 0, "spe": 252,
+        })
+
+        weavile = by_id["arch7-s2-main-002"]["team"][0]
+        self.assertEqual(weavile["species"], 461)
+        self.assertEqual(weavile["nickname"], "Weavile")
+
+        floette = by_id["arch7-s2-main-003"]["team"][2]
+        self.assertEqual(floette["species"], 1141)
+
+        jolteon = by_id["arch7-s2-main-001"]["team"][4]
+        self.assertGreater(sum(jolteon["evs"].values()), 510)
+
 
 if __name__ == "__main__":
     unittest.main()

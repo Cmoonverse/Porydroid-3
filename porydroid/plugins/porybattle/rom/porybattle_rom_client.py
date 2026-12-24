@@ -218,6 +218,12 @@ class RomBattleClient:
     def framebuffer(self):
         return self.call("framebuffer")
 
+    def set_keys(self, mask):
+        return self.call("set_keys", {"mask": int(mask)})
+
+    def run_frames(self, frames=2):
+        return self.call("run_frames", {"frames": int(frames)})
+
     def phase(self):
         return self.state()["phase"]
 
