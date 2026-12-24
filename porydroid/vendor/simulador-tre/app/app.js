@@ -199,6 +199,7 @@
       last = now;
       let n = 0;
       while (acc >= FRAME_MS) { acc -= FRAME_MS; n++; }
+      n = Math.min(n, 4);
       if (n) {
         engine.run(n, true);
         image.data.set(engine.framebuffer());

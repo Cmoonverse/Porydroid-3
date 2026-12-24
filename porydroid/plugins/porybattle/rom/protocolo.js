@@ -20,7 +20,6 @@ class ProtocolError extends Error { constructor(m) { super(m); this.name = "Prot
 // opts: { fake: bool, driverPath: ruta a driver.js (modo real) }
 function createHandler(opts = {}) {
   let lib = null, loadedSim = null, battle = null, closed = false;
-  let inputLog = [];
   const fakeOnly = {
     _sleep: async p => { await new Promise(r => setTimeout(r, (p && p.ms) || 0)); return { slept: (p && p.ms) || 0 }; },
     _crash: () => process.exit(3),
@@ -94,8 +93,6 @@ function createHandler(opts = {}) {
         if (!battle.e || typeof battle.e.setKeys !== "function") throw new Error("set_keys: el emulador no expone entrada");
         const mask = Math.max(0, Math.min(0xffff, Number(p.mask || 0) | 0));
         battle.e.setKeys(mask);
-        inputLog.push({ frame: battle.frames || 0, mask });
-        if (inputLog.length > 100000) inputLog.shift();
         return { ok: true, mask };
       }
       case "run_frames": {
@@ -109,7 +106,11 @@ function createHandler(opts = {}) {
           width: 240,
           height: 160,
           rgba: Buffer.from(battle.e.framebuffer()).toString("base64"),
-          state: battle.state ? battle.state() : null,
+          state: battle.phase ? {
+            phase: battle.phase(),
+            outcome: battle.e.outcome ? battle.e.outcome() : 0,
+            frames: battle.frames,
+          } : null,
         };
       }
       case "legal_actions": return battle.legalActions();
@@ -117,8 +118,7 @@ function createHandler(opts = {}) {
       case "apply": if (!p || !p.action) throw new Error("apply: falta action"); return battle.apply(p.action);
       case "apply_turn": if (!p || !Array.isArray(p.actions)) throw new Error("apply_turn: falta actions (lista)"); return battle.applyTurn(p.actions);
       case "log": {
-        const log = battle.log();
-        return { ...log, input: inputLog };
+        return battle.log();
       }
       case "replay": if (!p || !p.log) throw new Error("replay: falta log"); return battle.replay(p.log);
     }

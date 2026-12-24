@@ -27,9 +27,19 @@
     battleFrameTimer:null,
     battleFrameRequest:null,
     battleFrameInFlight:false,
+    battleEndTimer:null,
+    battleEnding:false,
+    battleKeyRequest:null,
+    directEngine:null,
+    directFrameRequest:null,
+    directFrameInFlight:false,
+    directRomBytes:null,
+    directWasmBinary:null,
+    battleSpeed:Math.max(1,Math.min(3,Number(localStorage.getItem("pb_battle_speed")||1))),
     romSourceCanvas:null,
     romSourceContext:null,
-    romSourceImage:null
+    romSourceImage:null,
+    romDisplayImage:null
   };
 
   function esc(value){
@@ -71,21 +81,37 @@
     return state.catalog?.species?.find(row=>row.id===Number(id))||null;
   }
 
+
   function blankTeam(){
     return [null,null,null,null,null,null];
   }
 
-  function defaultTeam(){
-    const specs=state.catalog?.species||[];
-    return [24,6,130,149,150,151].map((id,i)=>{
-      const row=speciesById(id)||specs[i];
-      if(!row)return null;
+  function randomTeamFromSave(){
+    const pool=(state.savePokemon||[]).filter(mon=>{
+      const speciesId=Number(mon?.spec?.species||mon?.species||0);
+      return speciesId>0;
+    });
+    if(!pool.length)return blankTeam();
+    const shuffled=[...pool];
+    for(let i=shuffled.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];
+    }
+    return shuffled.slice(0,6).map((mon,index)=>{
+      const spec={...mon.spec};
+      const speciesId=Number(spec.species||mon.species||0);
+      const row=speciesById(speciesId)||{name:mon.name||"Pokémon"};
+      const moves=(mon.moves||[]).map(move=>typeof move==="object"?move.id:Number(move)).filter(Boolean);
+      const abilitySlot=Number(mon.ability?.slot??spec.abilitySlot??0)||0;
+      const seed=Date.now()+index*7919+Math.floor(Math.random()*100000);
       return {
-        species:row.id,name:row.name,level:150,shiny:false,nature:"Seria",
-        ability:0,abilitySlot:0,item:0,
-        ivs:{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},
-        evs:{hp:0,atk:252,def:0,spa:252,spd:0,spe:252},
-        moves:(row.levelUpMoves||[]).slice(-4).map(entry=>Array.isArray(entry)?entry[1]:entry).filter(Boolean)
+        species:speciesId,name:mon.name||mon.nickname||row.name||"Pokémon",level:150,
+        shiny:Boolean(mon.shiny),nature:mon.nature||"Seria",
+        ability:abilitySlot,abilitySlot,item:mon.item?.id||spec.item||0,
+        ivs:mon.ivs||spec.ivs||{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},
+        evs:mon.evs||spec.evs||{hp:0,atk:252,def:0,spa:252,spd:0,spe:252},
+        moves:moves.length?moves.slice(0,4):[],
+        seed
       };
     });
   }
@@ -115,9 +141,21 @@
       state.catalog=catalog||{species:[],moves:[],abilities:[],items:[],natures:[]};
       state.battles=battles.battles||[];
       state.settings=settings||{language:"es",speed:"normal",idleFrames:0,animations:true,effects:true,scanlines:true,scale:"fit"};
+      const configuredSpeed=String(state.settings?.speed||"");
+      const speedMultiplier=configuredSpeed==="ultra"?3:configuredSpeed==="fast"?2:configuredSpeed==="normal"?1:Number(configuredSpeed||0);
+      if([1,2,3].includes(speedMultiplier))state.battleSpeed=speedMultiplier;
       state.savePokemon=save.pokemon||[];
-      if(!state.playerTeam.length)state.playerTeam=defaultTeam();
+      if(!state.playerTeam.length)state.playerTeam=randomTeamFromSave();
       if(!state.rivalTeam.length)state.rivalTeam=blankTeam();
+      if(!state.directRomBytes||!state.directWasmBinary){
+        Promise.all([
+          fetch("/api/porybattle/rom/file").then(r=>r.ok?r.arrayBuffer():null),
+          fetch("/vendor/simulador-tre/app/tre_core.wasm").then(r=>r.ok?r.arrayBuffer():null)
+        ]).then(([rom,wasm])=>{
+          state.directRomBytes=rom||null;
+          state.directWasmBinary=wasm||null;
+        }).catch(()=>{});
+      }
     }catch(error){
       state.catalog={species:[],moves:[],abilities:[],items:[],natures:[]};
       state.playerTeam=blankTeam();
@@ -147,7 +185,7 @@
       </div>
       <div class="pb-face">
         <button class="pb-gamebtn pb-l" data-pbkey="l" aria-label="L">L</button>
-        <button class="pb-gamebtn pb-r" data-pbkey="r" aria-label="R">R</button>
+        <button class="pb-gamebtn pb-r" data-pbkey="gimmick" aria-label="Gimmick">R</button>
         <button class="pb-gamebtn pb-a" data-pbkey="a" aria-label="A">A</button>
         <button class="pb-gamebtn pb-b" data-pbkey="b" aria-label="B">B</button>
       </div>
@@ -157,25 +195,15 @@
   function bootHtml(){
     return `<div class="pb-boot" id="pb-boot">
       <div class="pb-boot-logo">PORYBATTLE</div>
-      <div class="pb-boot-sub">INICIANDO MÓDULO TRE</div>
       <div class="pb-boot-bar"><i></i></div>
     </div>`;
   }
 
   function startBoot(){
-    state.screen="boot";
+    state.screen="menu";
     const stage=document.getElementById("pb-stage");
     if(!stage)return;
-    stage.innerHTML=bootHtml();
-    setTimeout(()=>{
-      const boot=document.getElementById("pb-boot");
-      if(boot)boot.classList.add("fade");
-      setTimeout(()=>{
-        if(!document.body.classList.contains("pb-mode"))return;
-        state.screen="menu";
-        render();
-      },450);
-    },2100);
+    render();
   }
 
   function mount(){
@@ -340,16 +368,15 @@
 
   function settingsHtml(){
     const s=state.settings||{};
+    const speed=String(state.battleSpeed||1);
     return `<div class="pb-window"><div class="pb-window-head"><h2>AJUSTES</h2><button class="pb-back" data-back>B / ATRÁS</button></div>
       <div class="pb-settings">
         <div class="pb-setting"><h3>ARCHIVOS</h3>
-          <label>ROM .gba<input id="pb-rom-file" type="file" accept=".gba,application/octet-stream"></label>
-          <button class="pb-primary" data-upload-rom style="width:100%">CARGAR ROM</button>
           <label>Save .sav<input id="pb-save-file" type="file" accept=".sav,application/octet-stream"></label>
           <button class="pb-primary" data-upload-save style="width:100%;margin-top:6px">CARGAR SAVE</button>
         </div>
         <div class="pb-setting"><h3>EMULADOR</h3>
-          <label>Velocidad<select id="pb-speed"><option ${s.speed==="normal"?"selected":""}>normal</option><option ${s.speed==="fast"?"selected":""}>fast</option></select></label>
+          <label>Velocidad<select id="pb-speed"><option value="1" ${speed==="1"?"selected":""}>Normal ×1</option><option value="2" ${speed==="2"?"selected":""}>Fast ×2</option><option value="3" ${speed==="3"?"selected":""}>Ultra ×3</option></select></label>
           <label>Idioma<select id="pb-language"><option ${s.language==="es"?"selected":""} value="es">Español</option><option ${s.language==="en"?"selected":""} value="en">English</option></select></label>
           <label>Escala<select id="pb-scale"><option ${s.scale==="fit"?"selected":""} value="fit">Ajustada</option><option ${s.scale==="integer"?"selected":""} value="integer">Escala nítida</option></select></label>
           <label><input id="pb-animations" type="checkbox" ${s.animations?"checked":""}> Animaciones</label>
@@ -362,14 +389,24 @@
 
   function battleHtml(){
     return `<div class="pb-battle"><div class="pb-battle-canvas-wrap"><canvas id="pb-rom-screen" width="240" height="160"></canvas>
-      <div class="pb-battle-status" id="pb-rom-status">Motor real · inicializando…</div>
       <button type="button" class="pb-battle-log" data-save-rom-log>GUARDAR LOG</button></div></div>`;
   }
 
-  const battleKeyMasks={up:1<<4,down:1<<5,left:1<<6,right:1<<7,a:1<<8,b:1<<0,l:1<<10,r:1<<11,select:1<<2,start:1<<3};
+  const battleKeyMasks={up:1<<4,down:1<<5,left:1<<6,right:1<<7,a:1<<8,b:1<<0,l:1<<10,r:1<<11,gimmick:1<<3,select:1<<2,start:1<<3};
 
   async function sendBattleKeys(){
-    if(!state.battleId)return;
+    if(state.directEngine){
+      state.battleKeyRequest=null;
+      let mask=0;
+      state.heldBattleKeys.forEach(key=>{mask|=battleKeyMasks[key]||0});
+      state.directEngine.setKeys(mask);
+      return;
+    }
+    if(!state.battleId){
+      state.battleKeyRequest=null;
+      return;
+    }
+    state.battleKeyRequest=null;
     let mask=0;
     state.heldBattleKeys.forEach(key=>{mask|=battleKeyMasks[key]||0});
     try{await api("/api/porybattle/rom/input",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({battle_id:state.battleId,mask})});}
@@ -377,33 +414,40 @@
   }
 
   function setBattleKey(key,pressed){
-    if(!state.battleId)return;
+    if(!state.battleId&&!state.directEngine)return;
     if(pressed)state.heldBattleKeys.add(key);else state.heldBattleKeys.delete(key);
-    sendBattleKeys();
+    if(!state.battleKeyRequest){
+      state.battleKeyRequest=requestAnimationFrame(sendBattleKeys);
+    }
+  }
+
+  function setBattleGamepadMode(active){
+    const rButton=document.querySelector("[data-pbkey='r'], [data-pbkey='gimmick']");
+    if(rButton){
+      rButton.textContent="GIMMICK";
+      rButton.setAttribute("aria-label","Gimmick");
+      rButton.classList.toggle("pb-gimmick",active);
+      rButton.dataset.pbkey="gimmick";
+    }
   }
 
   function drawRomFrame(data){
     const canvas=document.getElementById("pb-rom-screen");
-    if(canvas&&data&&data.rgba){
-      const bytes=Uint8Array.from(atob(data.rgba),c=>c.charCodeAt(0));
+    if(canvas&&data&&(data.rgba||data.rgbaBytes)){
+      const bytes=data.rgbaBytes||Uint8Array.from(atob(data.rgba),c=>c.charCodeAt(0));
       const width=data.width||240;
       const height=data.height||160;
-      if(!state.romSourceCanvas||state.romSourceCanvas.width!==width||state.romSourceCanvas.height!==height){
-        state.romSourceCanvas=document.createElement("canvas");
-        state.romSourceCanvas.width=width;
-        state.romSourceCanvas.height=height;
-        state.romSourceContext=state.romSourceCanvas.getContext("2d",{alpha:false});
-        state.romSourceImage=null;
+      if(canvas.width!==width||canvas.height!==height){
+        canvas.width=width;
+        canvas.height=height;
+        state.romDisplayImage=null;
       }
-      if(!state.romSourceImage||state.romSourceImage.width!==width||state.romSourceImage.height!==height){
-        state.romSourceImage=state.romSourceContext.createImageData(width,height);
+      const context=canvas.getContext("2d",{alpha:false});
+      if(!state.romDisplayImage||state.romDisplayImage.width!==width||state.romDisplayImage.height!==height){
+        state.romDisplayImage=context.createImageData(width,height);
       }
-      state.romSourceImage.data.set(bytes);
-      state.romSourceContext.putImageData(state.romSourceImage,0,0);
-      const context=canvas.getContext("2d");
-      context.imageSmoothingEnabled=false;
-      context.clearRect(0,0,canvas.width,canvas.height);
-      context.drawImage(state.romSourceCanvas,0,0,canvas.width,canvas.height);
+      state.romDisplayImage.data.set(bytes);
+      context.putImageData(state.romDisplayImage,0,0);
     }
   }
 
@@ -416,10 +460,7 @@
       const link=document.createElement("a");
       link.href=url;link.download=`porybattle-${state.battleId}.json`;link.click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(error){
-      const status=document.getElementById("pb-rom-status");
-      if(status)status.textContent="Log: "+error.message;
-    }
+    }catch(_){}
   }
 
   function openSelectDialog(select,title){
@@ -545,7 +586,7 @@
     window.addEventListener("keydown",event=>{
       if(!document.body.classList.contains("pb-mode"))return;
       if(document.querySelector("dialog.pb-select-dialog[open]"))return;
-      const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",z:"a",Z:"a",Enter:"a",x:"b",X:"b",Escape:"b",q:"l",Q:"l",w:"r",W:"r",Shift:"select",Enter:"a"," ":"start"};
+      const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",z:"a",Z:"a",Enter:"a",x:"b",X:"b",Escape:"b",q:"l",Q:"l",w:"gimmick",W:"gimmick"," ":"start"};
       const key=map[event.key];
       if(key){
         event.preventDefault();
@@ -555,7 +596,7 @@
     });
     window.addEventListener("keyup",event=>{
       if(!document.body.classList.contains("pb-mode"))return;
-      const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",z:"a",Z:"a",Enter:"a",x:"b",X:"b",Escape:"b",q:"l",Q:"l",w:"r",W:"r",Shift:"select"," ":"start"};
+      const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",z:"a",Z:"a",Enter:"a",x:"b",X:"b",Escape:"b",q:"l",Q:"l",w:"gimmick",W:"gimmick"," ":"start"};
       const key=map[event.key];
       if(key&&state.screen==="battle"){event.preventDefault();setBattleKey(key,false);}
     });
@@ -576,18 +617,24 @@
           b:pad.buttons[1]?.pressed,
           l:pad.buttons[4]?.pressed,
           r:pad.buttons[5]?.pressed,
-          select:pad.buttons[8]?.pressed,
+          gimmick:pad.buttons[5]?.pressed,
           start:pad.buttons[9]?.pressed
         };
-        ["up","down","left","right","a","b","l","r","select","start"].forEach(key=>{
-          if(current[key]&&!previous[key])gameAction(key);
+        ["up","down","left","right","a","b","l","gimmick"].forEach(key=>{
+          if((state.battleId||state.directEngine)&&current[key]&&!previous[key])setBattleKey(key,true);
+          else if((state.battleId||state.directEngine)&&previous[key]&&!current[key])setBattleKey(key,false);
+          else if(!state.battleId&&current[key]&&!previous[key])gameAction(key);
         });
+        if(!state.battleId&&current.start&&!previous.start)gameAction("start");
         previous=current;
       },80);
     }
   }
 
   function openScreen(screen){
+    if(state.screen==="battle"){
+      document.body.classList.remove("pb-battle-landscape");
+    }
     state.screen=screen==="player"||screen==="rival"||screen==="pc"||screen==="settings"?screen:"menu";
     if(screen==="pc")state.pcFavoritesOnly=false;
     if(screen==="settings")loadSettings();
@@ -597,6 +644,7 @@
   function goBack(){
     if(state.screen==="rivaldex"){state.screen="rival";render();return;}
     if(state.screen==="battle"){resetBattle();return;}
+    document.body.classList.remove("pb-battle-landscape");
     state.screen="menu";render();
   }
 
@@ -740,17 +788,35 @@
     const input=document.getElementById(kind==="rom"?"pb-rom-file":"pb-save-file");
     if(!input?.files?.[0])return;
     const form=new FormData();form.append("kind",kind);form.append("file",input.files[0]);
-    try{await api("/api/porybattle/upload",{method:"POST",body:form});await loadData();render();}
+    try{
+      await api("/api/porybattle/upload",{method:"POST",body:form});
+      if(kind==="save"){
+        await loadData();
+        state.playerTeam=randomTeamFromSave();
+      }else{
+        await loadData();
+      }
+      render();
+    }
     catch(error){alert(error.message);}
   }
 
   async function loadSettings(){
-    try{state.settings=await api("/api/porybattle/settings");}catch(_){}
+    try{
+      state.settings=await api("/api/porybattle/settings");
+      const savedSpeed=String(state.settings?.speed||"");
+      const fromSpeed=savedSpeed==="ultra"?3:savedSpeed==="fast"?2:savedSpeed==="normal"?1:Number(savedSpeed||0);
+      if([1,2,3].includes(fromSpeed))state.battleSpeed=fromSpeed;
+    }catch(_){}
   }
 
   async function saveSettings(){
+    const speedValue=Number(document.getElementById("pb-speed")?.value||state.battleSpeed||1);
+    state.battleSpeed=Math.max(1,Math.min(3,speedValue));
+    localStorage.setItem("pb_battle_speed",String(state.battleSpeed));
+    const speedName=state.battleSpeed===3?"ultra":state.battleSpeed===2?"fast":"normal";
     const settings={
-      speed:document.getElementById("pb-speed").value,
+      speed:speedName,
       language:document.getElementById("pb-language").value,
       scale:document.getElementById("pb-scale").value,
       animations:document.getElementById("pb-animations").checked,
@@ -792,51 +858,148 @@
   async function startBattleSequence(){
     document.body.classList.add("pb-battle-landscape");
     try{
-      if(screen.orientation?.lock){
-        await screen.orientation.lock("landscape").catch(()=>{});
+      const orientation=screen.orientation;
+      if(orientation?.lock){
+        await orientation.lock("landscape-primary").catch(()=>orientation.lock("landscape").catch(()=>{}));
       }
     }catch(_){}
     state.screen="battle";
     render();
-    const stage=document.getElementById("pb-stage");
-    stage.innerHTML=`<div class="pb-boot" id="pb-start-boot"><div class="pb-boot-logo">PORYBATTLE</div>
-      <div class="pb-boot-sub">CARGANDO EQUIPOS</div><div class="pb-boot-bar"><i></i></div></div>`;
-    await new Promise(resolve=>setTimeout(resolve,2000));
-    const boot=document.getElementById("pb-start-boot");
-    if(boot)boot.classList.add("fade");
-    await new Promise(resolve=>setTimeout(resolve,450));
-    state.screen="battle";render();
     await startRomBattle();
   }
 
   async function startRomBattle(){
-    const status=document.getElementById("pb-rom-status");
+    const showStartError=(message)=>{
+      const stage=document.getElementById("pb-stage");
+      if(!stage)return;
+      stage.innerHTML=`<div class="pb-boot"><div class="pb-boot-logo">PORYBATTLE</div>
+        <div class="pb-boot-sub">No se pudo iniciar la ROM</div>
+        <div class="pb-boot-sub">${esc(message)}</div>
+        <button type="button" class="pb-primary" id="pb-rom-retry">REINTENTAR</button></div>`;
+      document.getElementById("pb-rom-retry")?.addEventListener("click",resetBattle);
+    };
     try{
       const player=toRomTeam(state.playerTeam);
-      const enemy=state.rivalTeam.some(Boolean)?toRomTeam(state.rivalTeam):null;
-      const body={player};
-      if(enemy)body.enemy=enemy;
-      const data=await api("/api/porybattle/rom/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      state.battleId=data.battle_id;
-      renderRomBattle(data);
-      startRomFrameLoop();
+      const enemy=state.rivalTeam.some(Boolean)?toRomTeam(state.rivalTeam):[
+        {species:248,level:150,item:0,moves:[242,0,0,0],abilitySlot:0,nature:0,shiny:false,gender:"",nickname:"",friendship:null,ppBonuses:0,seed:100,
+         ivs:{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0}},
+        {species:376,level:150,item:0,moves:[418,0,0,0],abilitySlot:0,nature:0,shiny:false,gender:"",nickname:"",friendship:null,ppBonuses:0,seed:101,
+         ivs:{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0}}
+      ];
+      await startDirectRomBattle(player,enemy);
     }catch(error){
-      if(status)status.textContent="Motor ROM: "+error.message;
+      showStartError(error.message||"Error desconocido");
     }
+  }
+
+  function loadScriptOnce(src){
+    if(document.querySelector(`script[data-porydroid-src="${src}"]`))return Promise.resolve();
+    return new Promise((resolve,reject)=>{
+      const script=document.createElement("script");
+      script.dataset.porydroidSrc=src;
+      script.src=src;
+      script.onload=resolve;
+      script.onerror=()=>reject(new Error("No se pudo cargar "+src));
+      document.head.appendChild(script);
+    });
+  }
+
+  async function startDirectRomBattle(player,enemy){
+    await loadScriptOnce("/vendor/simulador-tre/app/tre_core.js");
+    await loadScriptOnce("/vendor/simulador-tre/app/bridge.js");
+    if(typeof TRE==="undefined"||typeof TRECore==="undefined")throw new Error("mGBA WASM no disponible");
+    if(!state.directRomBytes||!state.directWasmBinary){
+      const [romResponse,wasmResponse]=await Promise.all([
+        fetch("/api/porybattle/rom/file"),
+        fetch("/vendor/simulador-tre/app/tre_core.wasm")
+      ]);
+      if(!romResponse.ok||!wasmResponse.ok)throw new Error("No se pudieron cargar ROM o WASM");
+      [state.directRomBytes,state.directWasmBinary]=await Promise.all([
+        romResponse.arrayBuffer(),
+        wasmResponse.arrayBuffer()
+      ]);
+    }
+    const engine=await TRE.Engine.create(()=>TRECore({wasmBinary:state.directWasmBinary}),new Uint8Array(state.directRomBytes));
+    engine.start(player,enemy,"normal",false);
+    state.battleId=null;
+    state.directEngine=engine;
+    state.battleEnding=false;
+    setBattleGamepadMode(true);
+    const canvas=document.getElementById("pb-rom-screen");
+    if(canvas)canvas.dataset.speed=String(state.battleSpeed);
+    startDirectFrameLoop();
+  }
+
+  function startDirectFrameLoop(){
+    if(state.directFrameRequest)cancelAnimationFrame(state.directFrameRequest);
+    state.directFrameInFlight=false;
+    let accumulator=0;
+    let lastTime=performance.now();
+    const tick=(now)=>{
+      state.directFrameRequest=requestAnimationFrame(tick);
+      if(!state.directEngine||state.screen!=="battle"||document.hidden||state.directFrameInFlight)return;
+      const elapsed=Math.max(0,Math.min(250,now-lastTime));
+      lastTime=now;
+      const gbaFrameMs=1000/59.7275;
+      accumulator+=elapsed*state.battleSpeed;
+      const dueFrames=Math.floor(accumulator/gbaFrameMs);
+      if(dueFrames<1)return;
+      accumulator-=dueFrames*gbaFrameMs;
+      state.directFrameInFlight=true;
+      try{
+        const frames=Math.min(dueFrames,6);
+        state.directEngine.run(frames,true);
+        drawRomFrame({width:240,height:160,rgbaBytes:state.directEngine.framebuffer()});
+        if(state.directEngine.outcome()){
+          cancelAnimationFrame(state.directFrameRequest);
+          state.directFrameRequest=null;
+          state.battleEnding=true;
+          setTimeout(()=>resetBattle(),900);
+        }
+      }catch(_){}
+      finally{state.directFrameInFlight=false;}
+    };
+    state.directFrameRequest=requestAnimationFrame(tick);
   }
 
   function startRomFrameLoop(){
     if(state.battleFrameRequest)cancelAnimationFrame(state.battleFrameRequest);
     state.battleFrameInFlight=false;
     let nextFrameTime=0;
+    let frameInterval=33.333;
+    let slowSamples=0;
+    let fastSamples=0;
     const tick=async(now)=>{
       state.battleFrameRequest=requestAnimationFrame(tick);
-      if(!state.battleId||state.screen!=="battle"||state.battleFrameInFlight||now<nextFrameTime)return;
-      nextFrameTime=now+16.67;
+      if(!state.battleId||state.screen!=="battle"||document.hidden)return;
+      if(state.battleFrameInFlight)return;
+      if(now<nextFrameTime)return;
+      nextFrameTime=now+frameInterval;
       state.battleFrameInFlight=true;
+      const requestTime=performance.now();
       try{
-        const data=await api("/api/porybattle/rom/frame",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({battle_id:state.battleId,frames:6})});
-        if(state.battleId&&state.screen==="battle")drawRomFrame(data);
+        const frames=2;
+        const data=await api("/api/porybattle/rom/frame",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({battle_id:state.battleId,frames})});
+        if(state.battleId&&state.screen==="battle"){
+          drawRomFrame(data);
+          detectRomBattleEnd(data);
+        }
+        const latency=performance.now()-requestTime;
+        if(latency>55){
+          slowSamples++;
+          fastSamples=0;
+          if(slowSamples>=3&&frameInterval<66.667){
+            frameInterval+=8.333;
+            slowSamples=0;
+          }
+        }else if(latency<35){
+          fastSamples++;
+          slowSamples=0;
+          if(fastSamples>=20&&frameInterval>33.333){
+            frameInterval-=8.333;
+            fastSamples=0;
+          }
+        }
       }catch(_){}
       finally{state.battleFrameInFlight=false;}
     };
@@ -844,22 +1007,26 @@
   }
 
   function highlightBattleAction(){
-    const status=document.getElementById("pb-rom-status");
     const action=state.legalActions[state.battleActionIndex];
-    if(status&&action){
-      const label=action.name||action.kind||("Acción "+(state.battleActionIndex+1));
-      const pp=action.pp!==undefined?` · PP ${action.pp}`:"";
-      status.textContent=`A · ${label}${pp}`;
-    }
+    void action;
   }
 
   function renderRomBattle(data){
     if(data.frame)drawRomFrame(data.frame);
-    const status=document.getElementById("pb-rom-status");
-    if(status){
-      const phase=data.state?.phase||"—";
-      status.textContent=phase==="ended"?"Batalla finalizada":"Motor ROM real";
+    detectRomBattleEnd(data);
+  }
+
+  function detectRomBattleEnd(data){
+    if(state.battleEnding)return;
+    const battleState=data?.state||data;
+    const ended=battleState?.phase==="ended"||battleState?.outcome!==undefined&&battleState.outcome!==0;
+    if(!ended)return;
+    state.battleEnding=true;
+    if(state.battleFrameRequest){
+      cancelAnimationFrame(state.battleFrameRequest);
+      state.battleFrameRequest=null;
     }
+    state.battleEndTimer=setTimeout(()=>resetBattle(),900);
   }
 
   async function applyRomAction(action){
@@ -868,15 +1035,21 @@
     try{
       const data=await api("/api/porybattle/rom/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({battle_id:state.battleId,action})});
       renderRomBattle(data);
-    }catch(error){
-      const status=document.getElementById("pb-rom-status");
-      if(status)status.textContent="Acción: "+error.message;
-    }finally{state.battleBusy=false;}
+    }catch(_){}
+    finally{state.battleBusy=false;}
   }
 
   async function resetBattle(){
     if(state.battleFrameRequest){cancelAnimationFrame(state.battleFrameRequest);state.battleFrameRequest=null;}
+    if(state.directFrameRequest){cancelAnimationFrame(state.directFrameRequest);state.directFrameRequest=null;}
+    if(state.battleKeyRequest){cancelAnimationFrame(state.battleKeyRequest);state.battleKeyRequest=null;}
+    if(state.battleEndTimer){clearTimeout(state.battleEndTimer);state.battleEndTimer=null;}
     state.battleFrameInFlight=false;
+    state.directFrameInFlight=false;
+    state.directEngine=null;
+    state.battleEnding=false;
+    state.heldBattleKeys.clear();
+    setBattleGamepadMode(false);
     if(state.battleFrameTimer){clearInterval(state.battleFrameTimer);state.battleFrameTimer=null;}
     if(state.battleId){
       try{await api("/api/porybattle/rom/reset",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});}catch(_){}
@@ -885,6 +1058,10 @@
     if(screen.orientation?.unlock){
       try{screen.orientation.unlock();}catch(_){}
     }
+    if(document.fullscreenElement && document.exitFullscreen){
+      try{await document.exitFullscreen();}catch(_){}
+    }
+    setBattleGamepadMode(false);
     state.battleId=null;state.screen="menu";render();
   }
 

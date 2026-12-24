@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 import traceback
 import tempfile
@@ -958,6 +959,43 @@ class Handler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         qs = parse_qs(parsed.query)
+        if path.startswith("/vendor/simulador-tre/app/"):
+            rel = path[len("/vendor/simulador-tre/app/"):]
+            target = (ROOT / "vendor" / "simulador-tre" / "app" / rel).resolve()
+            app_root = (ROOT / "vendor" / "simulador-tre" / "app").resolve()
+            if app_root not in target.parents:
+                return _json(self, 403, {"error": "ruta no permitida"})
+            if not target.is_file():
+                return _json(self, 404, {"error": "archivo no encontrado"})
+            ct = "application/wasm" if target.suffix == ".wasm" else (
+                "text/javascript" if target.suffix == ".js" else (
+                    "text/css" if target.suffix == ".css" else "application/octet-stream"))
+            self.send_response(200)
+            self.send_header("Content-Type", ct)
+            self.send_header("Content-Length", str(target.stat().st_size))
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.end_headers()
+            try:
+                with target.open("rb") as fh:
+                    shutil.copyfileobj(fh, self.wfile)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
+        if path == "/api/porybattle/rom/file":
+            rom_path = Path(os.environ.get("TRE_ROM") or "")
+            if not rom_path.is_file():
+                return _json(self, 404, {"error": "ROM no configurada"})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(rom_path.stat().st_size))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                with rom_path.open("rb") as fh:
+                    shutil.copyfileobj(fh, self.wfile)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if path == "/api/porybattle/status":
             try:
                 return _json(self, 200, _porybattle_status())

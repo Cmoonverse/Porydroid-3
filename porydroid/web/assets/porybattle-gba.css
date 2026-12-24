@@ -217,20 +217,82 @@ body.pb-mode main{max-width:1000px;padding:8px;margin:0 auto}
 
 .pb-battle{height:100%;background:#05070a;padding:0;overflow:hidden}
 .pb-battle-canvas-wrap{width:100%;height:100%;display:flex;align-items:center;justify-content:center;position:relative}
-.pb-battle canvas{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;background:#000;image-rendering:pixelated}
+.pb-battle canvas{
+  width:min(100%,calc(100dvh * 1.5));
+  height:auto;
+  max-height:100%;
+  aspect-ratio:3/2;
+  object-fit:contain;
+  background:#000;
+  image-rendering:pixelated
+}
 .pb-battle-status{position:absolute;left:50%;top:8px;transform:translateX(-50%);
   min-width:170px;text-align:center;background:#101827cc;border:2px solid #55667d;border-radius:6px;
   padding:6px 10px;font-size:15px;pointer-events:none}
 .pb-battle-log{position:absolute;right:10px;top:10px;border:2px solid #55667d;border-radius:6px;
   background:#101827cc;color:#eef5ff;padding:6px 8px;font-family:"VT323","Segoe UI",monospace;font-size:14px;
   cursor:pointer}
+.pb-speed-menu{
+  position:absolute;
+  left:50%;
+  top:8px;
+  transform:translateX(-50%);
+  z-index:45;
+  display:flex;
+  gap:5px
+}
+.pb-speed-menu button{
+  min-height:34px;
+  border:2px solid #55667d;
+  border-radius:7px;
+  background:#101827cc;
+  color:#eef5ff;
+  font-family:"Press Start 2P","VT323",monospace;
+  font-size:7px;
+  padding:7px 8px;
+  cursor:pointer
+}
+.pb-speed-menu button.active{
+  border-color:#f1c64a;
+  background:#6b4a9e;
+  color:#fff
+}
 
 body.pb-battle-landscape.pb-mode .pb-topline{display:none}
 body.pb-battle-landscape.pb-mode .pb-screen{height:100%}
-body.pb-battle-landscape .pb-hud{z-index:40;width:100%;height:100%;left:0;bottom:0;transform:none}
+body.pb-battle-landscape{position:fixed;inset:0;width:100vw;height:100dvh;overflow:hidden}
+body.pb-battle-landscape.pb-mode main,
+body.pb-battle-landscape.pb-mode #v-porybattle,
+body.pb-battle-landscape.pb-mode .pb-shell,
+body.pb-battle-landscape.pb-mode .pb-screen,
+body.pb-battle-landscape.pb-mode .pb-content,
+body.pb-battle-landscape.pb-mode .pb-stage,
+body.pb-battle-landscape.pb-mode .pb-battle,
+body.pb-battle-landscape.pb-mode .pb-battle-canvas-wrap{width:100%;height:100%;max-width:none;min-height:0}
+body.pb-battle-landscape.pb-mode main{position:absolute;inset:0;padding:0}
+body.pb-battle-landscape.pb-mode #v-porybattle{padding:0}
+body.pb-battle-landscape .pb-hud{
+  z-index:40;
+  width:100%;
+  height:100%;
+  left:0;
+  bottom:0;
+  transform:none;
+  pointer-events:none
+}
 body.pb-battle-landscape .pb-hud-title,body.pb-battle-landscape .pb-small{display:none}
-body.pb-battle-landscape .pb-dpad{left:14px;bottom:14px}
-body.pb-battle-landscape .pb-face{right:14px;bottom:14px}
+body.pb-battle-landscape .pb-dpad{
+  position:absolute;
+  left:clamp(8px,2vw,24px);
+  bottom:clamp(8px,3dvh,24px);
+  pointer-events:auto
+}
+body.pb-battle-landscape .pb-face{
+  position:absolute;
+  right:clamp(8px,2vw,24px);
+  bottom:clamp(8px,3dvh,24px);
+  pointer-events:auto
+}
 body.pb-battle-landscape .pb-dpad{
   grid-template-columns:repeat(3,clamp(42px,6.5vw,58px));
   grid-template-rows:repeat(3,clamp(42px,6.5vw,58px));
@@ -247,7 +309,17 @@ body.pb-battle-landscape .pb-r{
   width:clamp(42px,6.5vw,58px);
   height:clamp(42px,6.5vw,58px)
 }
-body.pb-battle-landscape .pb-gamebtn{opacity:.82;box-shadow:0 5px 0 #080c13}
+body.pb-battle-landscape .pb-gamebtn{
+  opacity:.92;
+  box-shadow:0 5px 0 #080c13
+}
+body.pb-battle-landscape .pb-r.pb-gimmick{
+  font-size:clamp(7px,1.5vw,11px);
+  line-height:1;
+  text-align:center;
+  background:#7c4aa0;
+  white-space:normal
+}
 
   .pb-menu,.pb-window{height:calc(100% - var(--pb-hud-space))}
   .pb-hud-title{position:absolute;left:50%;top:8px;transform:translateX(-50%);
@@ -268,6 +340,10 @@ body.pb-battle-landscape .pb-gamebtn{opacity:.82;box-shadow:0 5px 0 #080c13}
 .pb-r{grid-column:3;grid-row:3;border-radius:50%;background:#8b4b51;width:44px;height:44px}
 .pb-small{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:158px}.pb-small button{height:34px;
   border-radius:18px;font-size:7px;transform:scale(.9)}
+
+@media (max-width:760px) and (orientation:portrait){
+  body.pb-battle-landscape.pb-mode .pb-shell{max-width:none}
+}
 
 @media(max-width:760px),(orientation:portrait){
   body.pb-mode main{padding:4px}

@@ -28,6 +28,6 @@ xargs -P8 -I{} sh -c 'emcc -O3 -std=gnu11 -fwrapv -w $DEFS $INC -c "{}" -o "$O/$
 emar rcs "$O/libmgba_core.a" "$O"/*.o
 emcc -O3 -std=gnu11 -Wall -Wextra -Werror "$ROOT/bridge/host.c" "$ROOT/bridge/bridge.c" "$O/libmgba_core.a" -o "$ROOT/app/tre_core.js" \
  -sMODULARIZE=1 -sEXPORT_NAME=TRECore -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864 -sENVIRONMENT=web,node -sFILESYSTEM=1 \
- -sEXPORTED_FUNCTIONS=_host_init,_host_run,_host_framebuffer,_host_set_keys,_host_make_base,_host_start,_host_error,_host_outcome,_host_summary,_host_catalog,_host_validate,_host_free,_host_alloc,_host_spec_size,_host_read32,_malloc,_free \
+ -sEXPORTED_FUNCTIONS=_host_init,_host_run,_host_framebuffer,_host_set_keys,_host_unlock_gimmicks,_host_make_base,_host_start,_host_error,_host_outcome,_host_summary,_host_catalog,_host_validate,_host_free,_host_alloc,_host_spec_size,_host_read32,_malloc,_free \
  -sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToUTF8,HEAPU8
 echo "OK -> app/tre_core.js + app/tre_core.wasm"

@@ -105,6 +105,24 @@ API void host_run(int frames, int render) {
 API uint32_t *host_framebuffer(void) { return g_fb; }
 API void host_set_keys(uint32_t mask) { g_keys = mask; }
 
+/* Desbloquea Mega en el bolsillo de objetos clave del SaveBlock activo.
+ * No modifica el objeto equipado (held item) de ningún Pokémon. */
+API void host_unlock_gimmicks(void) {
+    if (!g_mem.ewram || !g_mem.iwram) return;
+    for (uint32_t off = 0; off < 0x8000; off += 4) {
+        uint32_t ptr = g_mem.iwram[off] | g_mem.iwram[off + 1] << 8 |
+                       g_mem.iwram[off + 2] << 16 | g_mem.iwram[off + 3] << 24;
+        if (ptr < 0x02000000u || ptr >= 0x02040000u) continue;
+        uint32_t bag = ptr + 0x560u;
+        uint32_t key = bag + 30u * 4u;
+        if (key + 4u > 0x02040000u) continue;
+        uint32_t *slot = (uint32_t *)(g_mem.ewram + (key - 0x02000000u));
+        if ((uint16_t)*slot == 889u || (uint16_t)*slot == 0u) {
+            slot[0] = (1u << 16) | 889u;
+        }
+    }
+}
+
 API int host_make_base(void) {
     g_render = 0;
     for (int i = 0; i < BOOT_FRAMES; i++) retro_run();
@@ -121,6 +139,7 @@ API int host_start(const tb_spec *player, int np, const tb_spec *enemy, int ne, 
     g_difficulty = difficulty;
     int r = tb_start_battle(&g_mem, player, np, enemy, ne, difficulty, is_double, g_err, sizeof g_err);
     g_battle = r == TB_OK;
+    if (g_battle) host_unlock_gimmicks();
     return r;
 }
 API const char *host_error(void) { return g_err; }

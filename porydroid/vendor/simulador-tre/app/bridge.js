@@ -96,6 +96,14 @@
       const r = this.M._host_start(p, player.length, e, enemy.length, DIFFICULTIES.indexOf(difficulty), isDouble ? 1 : 0);
       this.M._free(p); this.M._free(e);
       if (r !== 0) throw new Error(this.M.UTF8ToString(this.M._host_error()));
+      this.unlockGimmicks();
+    }
+    unlockGimmicks() {
+      if (typeof this.M._host_unlock_gimmicks === "function") {
+        this.M._host_unlock_gimmicks();
+        return true;
+      }
+      return false;
     }
     setKeys(mask) { this.keys = mask; this.M._host_set_keys(mask); }
     run(frames, render) { this.M._host_run(frames, render ? 1 : 0); }
