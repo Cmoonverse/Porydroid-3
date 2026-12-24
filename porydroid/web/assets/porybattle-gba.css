@@ -106,17 +106,17 @@ body.pb-mode main{max-width:1000px;padding:8px;margin:0 auto}
     text-shadow:0 2px 3px #000}
   .pb-dpad{position:absolute;left:6px;bottom:14px;display:grid;
   grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:3px;margin:0}
-  .pb-face{position:absolute;right:6px;bottom:10px;display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,52px);gap:4px}
-  .pb-small{position:absolute;left:calc(50% + 20px);top:auto;bottom:8px;transform:translateX(-50%);
+  .pb-face{position:absolute;right:22px;bottom:10px;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:0}
+  .pb-small{position:absolute;left:calc(50% + 30px);top:auto;bottom:8px;transform:translateX(-50%);
   display:grid;grid-template-columns:repeat(2,72px);gap:14px;width:auto}
 .pb-gamebtn{border:2px solid #55667d;background:#1d2b40;color:#eef5ff;font-family:"Press Start 2P",monospace;
     font-size:8px;border-radius:7px;box-shadow:0 4px 0 #080c13}.pb-gamebtn:active{transform:translateY(3px);
   box-shadow:0 1px 0 #080c13}  .pb-up{grid-column:2;grid-row:1}.pb-left{grid-column:1;grid-row:2}
 .pb-right{grid-column:3;grid-row:2}.pb-down{grid-column:2;grid-row:3}
 .pb-face{display:grid}.pb-a{grid-column:3;grid-row:1;border-radius:50%;background:#a83d42;
-  width:52px;height:52px}.pb-b{grid-column:1;grid-row:3;border-radius:50%;background:#315d96;width:52px;height:52px}
-.pb-l{grid-column:1;grid-row:1;border-radius:50%;background:#3f5f86;width:52px;height:52px}
-.pb-r{grid-column:3;grid-row:3;border-radius:50%;background:#8b4b51;width:52px;height:52px}
+  width:44px;height:44px}.pb-b{grid-column:1;grid-row:3;border-radius:50%;background:#315d96;width:44px;height:44px}
+.pb-l{grid-column:1;grid-row:1;border-radius:50%;background:#3f5f86;width:44px;height:44px}
+.pb-r{grid-column:3;grid-row:3;border-radius:50%;background:#8b4b51;width:44px;height:44px}
 .pb-small{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:158px}.pb-small button{height:34px;
   border-radius:18px;font-size:7px}
 
@@ -127,8 +127,8 @@ body.pb-mode main{max-width:1000px;padding:8px;margin:0 auto}
   .pb-team-layout,.pb-pc-layout{grid-template-columns:180px 1fr}
   .pb-pc-grid{grid-template-columns:repeat(5,1fr)}
   .pb-dpad{left:4px;grid-template-columns:repeat(3,38px);grid-template-rows:repeat(3,38px)}
-  .pb-face{right:4px;bottom:10px;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:4px}
-  .pb-a,.pb-b,.pb-l,.pb-r{width:46px;height:46px}
-  .pb-small{left:calc(50% + 20px);top:auto;bottom:8px;grid-template-columns:repeat(2,58px);gap:8px}
+  .pb-face{right:18px;bottom:10px;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:0}
+  .pb-a,.pb-b,.pb-l,.pb-r{width:40px;height:40px}
+  .pb-small{left:calc(50% + 30px);top:auto;bottom:8px;grid-template-columns:repeat(2,58px);gap:8px}
   .pb-small button{height:30px}
 }
