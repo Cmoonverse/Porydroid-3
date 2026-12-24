@@ -1,7 +1,6 @@
 #v-porybattle{position:relative}
 body.pb-mode{overflow:hidden}
-body.pb-mode main{max-width:1000px}
-body.pb-mode header{display:none}
+body.pb-mode main{max-width:1000px;padding-bottom:76px}
 
 .pb-shell{--pb-blue:#4a78c8;--pb-red:#c94d52;--pb-ink:#17213a;--pb-paper:#edf4df;
   --pb-shadow:#182238;width:100%;max-width:1000px;height:min(720px,calc(100dvh - 24px));

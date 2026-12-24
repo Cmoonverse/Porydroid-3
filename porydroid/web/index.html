@@ -69,8 +69,10 @@ header small{color:var(--muted);font-size:13px;display:block;margin-top:2px}
 .calc-side label{font-size:13px}
 .calc-side select,.calc-side input[type=number]{width:100%;margin-bottom:6px}
 @media(max-width:520px){.calc-layout{grid-template-columns:1fr}.calc-side{position:relative}}
-nav.bottom{display:none !important}
-/* Side menu (reemplaza barra inferior) */
+nav.bottom{position:fixed;left:0;right:0;bottom:0;z-index:70;height:64px;padding:4px 6px calc(4px + var(--safe-b));
+  background:linear-gradient(180deg,#101827,#090d14);border-top:2px solid var(--gba);
+  box-shadow:0 -8px 24px rgba(0,0,0,.38)}
+/* Side menu */
 #nav-panel{display:none;position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.78);align-items:stretch;justify-content:flex-start}
 #nav-panel.show{display:flex}
 #nav-panel .nav-sheet{width:min(300px,86vw);height:100%;background:linear-gradient(180deg,#120c1c 0%,#0a0e14 100%);border-right:3px solid var(--gba);padding:calc(12px + var(--safe-t)) 14px 20px;overflow:auto;box-shadow:8px 0 40px rgba(0,0,0,.55)}
@@ -1466,7 +1468,14 @@ nav.bottom .ic{font-size:18px;line-height:1;display:block}
   </section>
 </main>
 
-<!-- bottom nav removed: use ☰ menu -->
+<nav class="bottom" aria-label="Navegación principal">
+  <button type="button" data-v="home" onclick="navGo('home')"><span class="ic">🏠</span><span class="lb">Inicio</span></button>
+  <button type="button" data-v="team" onclick="navGo('team')"><span class="ic">👥</span><span class="lb">Equipo</span></button>
+  <button type="button" data-v="ranker" onclick="navGo('ranker')"><span class="ic">🏅</span><span class="lb">Ranker</span></button>
+  <button type="button" data-v="dex" onclick="navGo('dex')"><span class="ic">📖</span><span class="lb">Dex</span></button>
+  <button type="button" data-v="calc" onclick="navGo('calc')"><span class="ic">🧮</span><span class="lb">Daño</span></button>
+  <button type="button" data-v="porybattle" onclick="navGo('porybattle')"><span class="ic">⚔️</span><span class="lb">PoryBattle</span></button>
+</nav>
 <script>
 const WALLPAPERS = [
   'field_bg.png','city_bg.png','cave1_bg.png','cave2_bg.png','cave3_bg.png',
@@ -2178,6 +2187,7 @@ const GBAWipe = (()=>{
 
 function show(name){
   window._view = name;
+  document.body.classList.toggle('pb-mode', name === 'porybattle');
   if(!window.SPRITE_PACK){ try{ loadSpriteIndex(); }catch(_e){} }
   if(name==='calc') try{ fillCalcTypes(); }catch(_e){}
 
