@@ -116,10 +116,11 @@
         <button class="pb-gamebtn pb-down" data-pbkey="down" aria-label="Abajo">▼</button>
       </div>
       <div class="pb-face">
+        <button class="pb-gamebtn pb-l" data-pbkey="l" aria-label="L">L</button>
+        <button class="pb-gamebtn pb-r" data-pbkey="r" aria-label="R">R</button>
         <button class="pb-gamebtn pb-a" data-pbkey="a" aria-label="A">A</button>
         <button class="pb-gamebtn pb-b" data-pbkey="b" aria-label="B">B</button>
       </div>
-      <div class="pb-lr"><button class="pb-gamebtn" data-pbkey="l">L</button><button class="pb-gamebtn" data-pbkey="r">R</button></div>
       <div class="pb-small"><button class="pb-gamebtn" data-pbkey="select">SELECT</button><button class="pb-gamebtn" data-pbkey="start">START</button></div>`;
   }
 
