@@ -448,19 +448,74 @@ def _porybattle_save_specs():
     save = config.get("save") or {}
     if not save.get("path") or not Path(save["path"]).is_file():
         raise UploadError("no hay un save configurado")
+    full_path = UPLOAD_DIR / "save_full.json"
     specs_path = UPLOAD_DIR / "save_specs.json"
-    if not specs_path.is_file():
+    if not full_path.is_file() and not specs_path.is_file():
         raise UploadError("no hay Pokémon disponibles para este save")
-    specs = json.loads(specs_path.read_text(encoding="utf-8")).get("specs") or []
-    catalog_path = ROOT / "vendor" / "simulador-tre" / "out" / "catalogos" / "species.json"
-    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    names = {entry["id"]: entry["name"] for entry in catalog}
+    catalog_dir = ROOT / "vendor" / "simulador-tre" / "out" / "catalogos"
+    species_rows = json.loads((catalog_dir / "species.json").read_text(encoding="utf-8"))
+    move_rows = json.loads((catalog_dir / "moves.json").read_text(encoding="utf-8"))
+    item_rows = json.loads((catalog_dir / "items.json").read_text(encoding="utf-8"))
+    ability_rows = json.loads((catalog_dir / "abilities.json").read_text(encoding="utf-8"))
+    species_by_id = {row["id"]: row for row in species_rows}
+    move_by_id = {row["id"]: row for row in move_rows}
+    item_by_id = {row["id"]: row for row in item_rows}
+    ability_by_id = {row["id"]: row for row in ability_rows}
+
+    full = json.loads(full_path.read_text(encoding="utf-8")) if full_path.is_file() else {}
+    rich_rows = [row for row in (full.get("pokemon") or []) if row.get("estado") == "valido"]
+    if specs_path.is_file():
+        specs = json.loads(specs_path.read_text(encoding="utf-8")).get("specs") or []
+    else:
+        specs = []
+    rich_by_index = {index: row for index, row in enumerate(rich_rows)}
     pokemon = []
     for index, spec in enumerate(specs):
+        rich = rich_by_index.get(index) or {}
+        species = species_by_id.get(spec.get("species"))
+        nature = rich.get("naturaleza") or {}
+        habilidad = rich.get("habilidad") or {}
+        meta = rich.get("meta") or {}
+        location = rich.get("ubicacion") or {}
+        move_ids = spec.get("moves") or []
+        pokemon_moves = []
+        for move_id in move_ids:
+            move_row = move_by_id.get(move_id)
+            pokemon_moves.append({
+                "id": move_id,
+                "name": move_row["name"] if move_row else str(move_id),
+            })
+        item = item_by_id.get(spec.get("item"))
+        ability = ability_by_id.get(habilidad.get("id"))
         pokemon.append({
             "index": index,
-            "name": names.get(spec.get("species")) or str(spec.get("species")),
+            "name": (species or {}).get("name") or rich.get("nombre") or str(spec.get("species")),
+            "nickname": rich.get("apodo") or rich.get("nombre") or "",
             "level": spec.get("level", 1),
+            "location": location,
+            "nature": nature.get("nombre") or "",
+            "natureIndex": spec.get("nature"),
+            "item": {
+                "id": spec.get("item"),
+                "name": (item or {}).get("name") or meta.get("objeto") or "Ninguno",
+            },
+            "ability": {
+                "id": habilidad.get("id"),
+                "name": habilidad.get("nombre") or (ability or {}).get("name") or "",
+                "slot": habilidad.get("slot_efectivo"),
+            },
+            "gender": spec.get("gender") or "",
+            "shiny": bool(spec.get("shiny") or meta.get("shiny_modificador")),
+            "ivs": spec.get("ivs") or {},
+            "evs": spec.get("evs") or {},
+            "moves": pokemon_moves,
+            "savedStats": (meta.get("stats_guardados") or {}),
+            "baseStats": (species or {}).get("baseStats") or {},
+            "types": (species or {}).get("types") or [],
+            "category": (species or {}).get("category") or "",
+            "levelUpMoves": (species or {}).get("levelUpMoves") or [],
+            "teachableMoves": (species or {}).get("teachableMoves") or [],
+            "eggMoves": (species or {}).get("eggMoves") or [],
             "spec": spec,
         })
     return {"pokemon": pokemon, "total": len(pokemon)}

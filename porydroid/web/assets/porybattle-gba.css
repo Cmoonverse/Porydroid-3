@@ -70,18 +70,27 @@ body.pb-mode main{max-width:1000px;padding:8px;margin:0 auto}
   font-size:8px}.pb-primary.rival{background:#a83d42}
 
 .pb-pc-layout{display:grid;grid-template-columns:1fr 280px;gap:14px;height:calc(100% - 52px)}
-.pb-pc-grid{display:grid;grid-template-columns:repeat(8,1fr);grid-auto-rows:66px;gap:5px;overflow:auto;
+.pb-pc-grid{display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:66px;gap:5px;overflow:auto;
   align-content:start}.pb-pc-mon{border:2px solid #71858a;background:#eef4df;padding:3px;
   text-align:center;cursor:pointer;position:relative}.pb-pc-mon.selected{border:3px solid #e2b93c;
   background:#fffbe6}.pb-pc-mon img{width:44px;height:34px;object-fit:contain;image-rendering:pixelated}
 .pb-pc-mon span{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pb-pc-mon.favorite:after{content:"★";position:absolute;right:3px;top:0;color:#e3ae28;font-size:16px}
-.pb-pc-detail{background:#eef4df;border:3px solid #71858a;padding:12px;overflow:auto}
+.pb-pc-detail{position:relative;background:#eef4df;border:3px solid #71858a;padding:12px;overflow:auto}
 .pb-pc-detail img{display:block;width:130px;height:110px;object-fit:contain;margin:auto;image-rendering:pixelated}
 .pb-pc-name{text-align:center;font-family:"Press Start 2P",monospace;font-size:10px}
 .pb-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin-top:8px}
 .pb-stat{background:#dae5cc;border:2px solid #93a19a;padding:5px;font-size:14px}
 .pb-pc-detail select{width:100%;margin-top:7px;border:2px solid #71858a;background:#fffef0}
+.pb-pc-detail .pb-pc-icon{width:44px;height:34px;position:absolute;margin:-122px 0 0 8px}
+.pb-pc-shiny{position:absolute;margin:-118px 8px 0 52px;color:#d79b26;font-weight:bold;font-size:14px}
+.pb-pc-meta{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:8px 0;font-size:14px}
+.pb-pc-meta span,.pb-pc-moves span,.pb-pool span{display:inline-block;background:#dae5cc;border:1px solid #93a19a;padding:3px 5px;margin:2px}
+.pb-pc-section{margin-top:8px}.pb-pc-section>b{display:block;font-size:13px;color:#52627a}
+.pb-iv-ev{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;font-size:13px}
+.pb-iv-ev span{background:#dae5cc;border:1px solid #93a19a;padding:4px}
+.pb-pc-moves{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.pb-pool{font-size:13px;margin:3px 0}
 
 .pb-dex-list{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.pb-dex-item{border:3px solid #71858a;
   background:#eef4df;padding:8px;cursor:pointer}.pb-dex-item.selected{border-color:#c94d52;background:#fff2ec}
@@ -106,7 +115,7 @@ body.pb-mode main{max-width:1000px;padding:8px;margin:0 auto}
     text-shadow:0 2px 3px #000}
   .pb-dpad{position:absolute;left:6px;bottom:14px;display:grid;
   grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:3px;margin:0}
-  .pb-face{position:absolute;right:15px;bottom:10px;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:0}
+  .pb-face{position:absolute;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:0}
   .pb-small{position:absolute;left:calc(50% + 21px);top:auto;bottom:8px;transform:translateX(-50%);
   display:grid;grid-template-columns:repeat(2,72px);gap:14px;width:auto}
 .pb-gamebtn{border:2px solid #55667d;background:#1d2b40;color:#eef5ff;font-family:"Press Start 2P",monospace;
@@ -127,7 +136,7 @@ body.pb-mode main{max-width:1000px;padding:8px;margin:0 auto}
   .pb-team-layout,.pb-pc-layout{grid-template-columns:180px 1fr}
   .pb-pc-grid{grid-template-columns:repeat(5,1fr)}
   .pb-dpad{left:4px;grid-template-columns:repeat(3,38px);grid-template-rows:repeat(3,38px)}
-  .pb-face{right:11px;bottom:10px;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:0}
+  .pb-face{right:6px;bottom:10px;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:0}
   .pb-a,.pb-b,.pb-l,.pb-r{width:40px;height:40px}
   .pb-small{left:calc(50% + 21px);top:auto;bottom:8px;grid-template-columns:repeat(2,58px);gap:8px}
   .pb-small button{height:30px}

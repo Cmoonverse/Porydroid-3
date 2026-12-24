@@ -14,6 +14,7 @@
     rivalTeam:[],
     selectedSlot:{player:0,rival:0},
     pcIndex:0,
+    pcBox:0,
     rivalBattleIndex:0,
     favorites:new Set(JSON.parse(localStorage.getItem("pb_favorites")||"[]")),
     settings:null,
@@ -28,6 +29,12 @@
 
   function spriteUrls(species){
     const name=typeof species==="string"?species:(species&&species.name)||"";
+    if(typeof window.monMiniUrl==="function"){
+      return {
+        icon:window.monMiniUrl(name)||"",
+        render:window.monRenderUrl(name)||window.monMiniUrl(name)||""
+      };
+    }
     const entry=(window.SPRITE_INDEX||{})[name.toLowerCase()];
     if(entry){
       return {
@@ -76,6 +83,7 @@
 
   async function loadData(){
     try{
+      if(typeof window.loadSpriteIndex==="function")await window.loadSpriteIndex();
       const [catalog,battles,settings,save]=await Promise.all([
         api("/api/porybattle/catalogs").catch(()=>null),
         api("/api/porybattle/battles").catch(()=>({battles:[]})),
@@ -175,10 +183,10 @@
 
   function menuHtml(){
     const cards=[
-      ["rival","⚔","EQUIPO RIVAL","Combates TRE y personal"],
-      ["pc","▦","POKÉMON PC","Lista completa y favoritos"],
-      ["player","★","MI EQUIPO","Configuración azul"],
-      ["bag","▣","MOCHILA","Objetos de batalla"],
+      ["rival","⚔","EQUIPO RIVAL","Combates TRE o rival personalizado"],
+      ["pc","▦","POKÉMON DEL PC","Pokémon reales del SAVE"],
+      ["player","★","MI EQUIPO","Equipo azul configurable"],
+      ["bag","▣","MOCHILA","Objetos disponibles"],
     ];
     return `<div class="pb-menu"><div class="pb-menu-title">SELECCIONA UNA OPCIÓN</div>
       <div class="pb-menu-grid">${cards.map((card,i)=>`<button class="pb-menu-card ${i===state.menuIndex?"selected":""}" data-screen="${card[0]}">
@@ -228,24 +236,60 @@
   }
 
   function pcHtml(){
-    const species=(state.catalog?.species||[]);
-    const start=Math.max(0,Math.floor(state.pcIndex/40)*40);
-    const visible=species.slice(start,start+40);
-    const mon=species[state.pcIndex]||species[0];
-    const urls=mon?spriteUrls(mon):{icon:"",render:""};
-    return `<div class="pb-window"><div class="pb-window-head"><h2>PC / POKÉDEX TRE</h2><button class="pb-back" data-back>B / ATRÁS</button></div>
-      <div class="pb-pc-layout"><div class="pb-pc-grid">${visible.map((row,i)=>{
-        const actual=start+i;const u=spriteUrls(row);
-        return `<button class="pb-pc-mon ${actual===state.pcIndex?"selected":""} ${state.favorites.has(row.id)?"favorite":""}" data-pc="${actual}">
-          ${u.icon?`<img src="${u.icon}" alt="">`:""}<span>${esc(row.name)}</span></button>`;
-      }).join("")}</div>
-      <div class="pb-pc-detail">${mon?`
-        ${urls.render?`<img src="${urls.render}" alt="">`:""}
-        <div class="pb-pc-name">${esc(mon.name)}</div>
-        <div class="muted" style="text-align:center">${esc((mon.types||[]).join(" / "))}</div>
-        <div class="pb-stats">${Object.entries(mon.baseStats||{}).map(([k,v])=>`<div class="pb-stat"><b>${k.toUpperCase()}</b> ${v}</div>`).join("")}</div>
-        <button class="pb-primary" style="width:100%;margin-top:9px" data-pc-favorite>${state.favorites.has(mon.id)?"★ QUITAR FAVORITO":"☆ MARCAR FAVORITO"}</button>
-        <button class="pb-primary" style="width:100%;margin-top:7px" data-pc-load>USAR EN MI EQUIPO</button>`:"Selecciona un Pokémon."}</div></div></div>`;
+    const pokemon=state.savePokemon||[];
+    const boxCount=Math.max(1,Math.ceil(pokemon.length/30));
+    state.pcBox=Math.max(0,Math.min(state.pcBox,boxCount-1));
+    const start=state.pcBox*30;
+    const visible=pokemon.slice(start,start+30);
+    const mon=pokemon[state.pcIndex]||visible[0]||null;
+    const species=mon?speciesById(mon.spec.species)||{name:mon.name,baseStats:mon.baseStats,types:mon.types}:null;
+    const urls=species?spriteUrls(species):{icon:"",render:""};
+
+    const moveName=(move)=>{
+      if(typeof move==="object")return move.name;
+      const row=(state.catalog?.moves||[]).find(m=>m.id===Number(move));
+      return row?.name||String(move);
+    };
+    const pools={
+      "Por nivel":(species?.levelUpMoves||mon?.levelUpMoves||[]).map(entry=>Array.isArray(entry)?entry[1]:entry),
+      "MT/MO":(species?.teachableMoves||mon?.teachableMoves||[]),
+      "Huevo":(species?.eggMoves||mon?.eggMoves||[])
+    };
+
+    return `<div class="pb-window"><div class="pb-window-head">
+      <h2>PC / CAJA ${state.pcBox+1}</h2>
+      <div style="display:flex;gap:6px"><button class="pb-back" data-pc-box-prev>◀ CAJA</button><button class="pb-back" data-pc-box-next>CAJA ▶</button><button class="pb-back" data-back>B / ATRÁS</button></div>
+    </div>
+      <div class="pb-pc-layout">
+        <div class="pb-pc-grid">${visible.map((row,i)=>{
+          const actual=start+i;
+          const monSpecies=speciesById(row.spec.species)||{name:row.name};
+          const monUrls=spriteUrls(monSpecies);
+          return `<button class="pb-pc-mon ${row===mon?"selected":""} ${state.favorites.has(row.spec.species)?"favorite":""}" data-pc="${actual}">
+            ${monUrls.icon?`<img src="${monUrls.icon}" alt=""><span>${esc(row.name)}</span>`:`<span>${esc(row.name)}</span>`}
+          </button>`;
+        }).join("")||"<div>El SAVE no contiene Pokémon.</div>"}</div>
+        <div class="pb-pc-detail">${mon?`
+          ${urls.render?`<img src="${urls.render}" alt="">`:""}
+          ${urls.icon?`<img class="pb-pc-icon" src="${urls.icon}" alt="">`:""}
+          ${mon.shiny?'<div class="pb-pc-shiny">★ SHINY</div>':""}
+          <div class="pb-pc-name">${esc(mon.nickname||mon.name)}${mon.nickname&&mon.nickname!==mon.name?` <small>(${esc(mon.name)})</small>`:""}</div>
+          <div class="muted" style="text-align:center">${esc((mon.types||[]).join(" / "))} · Nv. ${mon.level}</div>
+          <div class="pb-pc-meta">
+            <span><b>Naturaleza</b> ${esc(mon.nature||"—")}</span>
+            <span><b>Objeto</b> ${esc(mon.item?.name||"Ninguno")}</span>
+            <span><b>Habilidad</b> ${esc(mon.ability?.name||"—")}</span>
+            <span><b>Género</b> ${esc(mon.gender||"—")}</span>
+          </div>
+          <div class="pb-pc-section"><b>ESTADÍSTICAS BASE</b><div class="pb-stats">${Object.entries(mon.baseStats||{}).map(([k,v])=>`<div class="pb-stat"><b>${k.toUpperCase()}</b> ${v}</div>`).join("")}</div></div>
+          <div class="pb-pc-section"><b>ESTADÍSTICAS ACTUALES</b><div class="pb-stats">${Object.entries(mon.savedStats||{}).map(([k,v])=>`<div class="pb-stat"><b>${k.toUpperCase()}</b> ${v}</div>`).join("")}</div></div>
+          <div class="pb-pc-section"><b>IVs / EVs</b><div class="pb-iv-ev">${["hp","atk","def","spa","spd","spe"].map(k=>`<span>${k.toUpperCase()} ${mon.ivs?.[k]??0} / ${mon.evs?.[k]??0}</span>`).join("")}</div></div>
+          <div class="pb-pc-section"><b>MOVIMIENTOS ACTUALES</b><div class="pb-pc-moves">${(mon.moves||[]).map(m=>`<span>${esc(moveName(m))}</span>`).join("")}</div></div>
+          <div class="pb-pc-section"><b>APRENDIZAJE</b>${Object.entries(pools).map(([label,rows])=>`<div class="pb-pool"><b>${label}</b> ${(rows||[]).slice(0,24).map(id=>`<span>${esc(moveName(id))}</span>`).join(" ")||"—"}</div>`).join("")}</div>
+          <button class="pb-primary" style="width:100%;margin-top:9px" data-pc-favorite>${state.favorites.has(mon.spec.species)?"★ QUITAR FAVORITO":"☆ MARCAR FAVORITO"}</button>
+          <button class="pb-primary" style="width:100%;margin-top:7px" data-pc-load>USAR EN MI EQUIPO</button>
+        `:"<div>Selecciona un Pokémon del SAVE.</div>"}</div>
+      </div></div>`;
   }
 
   function bagHtml(){
@@ -300,6 +344,11 @@
       if(slot){selectSlot(slot.dataset.slot);return;}
       const pc=event.target.closest("[data-pc]");
       if(pc){state.pcIndex=Number(pc.dataset.pc);render();return;}
+      if(event.target.closest("[data-pc-box-prev]")){state.pcBox=Math.max(0,state.pcBox-1);state.pcIndex=state.pcBox*30;render();return;}
+      if(event.target.closest("[data-pc-box-next]")){
+        const boxCount=Math.max(1,Math.ceil((state.savePokemon||[]).length/30));
+        state.pcBox=Math.min(boxCount-1,state.pcBox+1);state.pcIndex=state.pcBox*30;render();return;
+      }
       const battle=event.target.closest("[data-battle]");
       if(battle){selectRivalBattle(Number(battle.dataset.battle));return;}
       if(event.target.closest("[data-pb-rival-dex]")){state.screen="rivaldex";renderBattleDex();return;}
@@ -360,10 +409,11 @@
       render();return;
     }
     if(state.screen==="pc"){
+      const count=(state.savePokemon||[]).length;
       if(key==="left")state.pcIndex=Math.max(0,state.pcIndex-1);
-      if(key==="right")state.pcIndex=Math.min((state.catalog?.species||[]).length-1,state.pcIndex+1);
-      if(key==="up")state.pcIndex=Math.max(0,state.pcIndex-8);
-      if(key==="down")state.pcIndex=Math.min((state.catalog?.species||[]).length-1,state.pcIndex+8);
+      if(key==="right")state.pcIndex=Math.min(count-1,state.pcIndex+1);
+      if(key==="up")state.pcIndex=Math.max(0,state.pcIndex-6);
+      if(key==="down")state.pcIndex=Math.min(count-1,state.pcIndex+6);
       if(key==="a")toggleFavoritePc();
       render();return;
     }
@@ -441,19 +491,23 @@
   }
 
   function toggleFavoritePc(){
-    const mon=(state.catalog?.species||[])[state.pcIndex];
+    const mon=(state.savePokemon||[])[state.pcIndex];
     if(!mon)return;
-    if(state.favorites.has(mon.id))state.favorites.delete(mon.id);else state.favorites.add(mon.id);
+    const speciesId=mon.spec?.species;
+    if(state.favorites.has(speciesId))state.favorites.delete(speciesId);else state.favorites.add(speciesId);
     saveState();render();
   }
 
   function loadPcToTeam(){
-    const mon=(state.catalog?.species||[])[state.pcIndex];
+    const mon=(state.savePokemon||[])[state.pcIndex];
     if(!mon)return;
     const index=state.selectedSlot.player||0;
-    state.playerTeam[index]={species:mon.id,name:mon.name,level:50,shiny:false,nature:"Seria",ability:mon.abilities?.[0]||0,item:0,
-      ivs:{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},evs:{hp:0,atk:252,def:0,spa:252,spd:0,spe:252},
-      moves:(mon.levelUpMoves||[]).slice(-4).map(entry=>Array.isArray(entry)?entry[1]:entry).filter(Boolean)};
+    const spec={...mon.spec};
+    state.playerTeam[index]={species:spec.species,name:mon.name,level:mon.level,shiny:mon.shiny,nature:mon.nature||"Seria",
+      ability:mon.ability?.id||spec.abilitySlot||0,item:spec.item||0,
+      ivs:mon.ivs||spec.ivs||{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},
+      evs:mon.evs||spec.evs||{hp:0,atk:252,def:0,spa:252,spd:0,spe:252},
+      moves:(mon.moves||[]).map(move=>move.id).filter(Boolean)};
     state.selectedSlot.player=(index+1)%6;
     state.screen="player";render();
   }
