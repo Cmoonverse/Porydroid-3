@@ -481,6 +481,10 @@ def _porybattle_catalogs():
                 {
                     "id": row["id"],
                     "name": row["name"],
+                    "baseStats": row.get("baseStats") or {},
+                    "types": row.get("types") or [],
+                    "category": row.get("category"),
+                    "natDex": row.get("natDex"),
                     "abilities": row.get("abilities") or [],
                     "levelUpMoves": row.get("levelUpMoves") or [],
                     "teachableMoves": row.get("teachableMoves") or [],
@@ -517,6 +521,94 @@ def _porybattle_catalogs():
         if row.get("en")
     }
     return names
+
+
+def _porybattle_battle_dex():
+    catalog_dir = ROOT / "vendor" / "simulador-tre" / "out" / "catalogos"
+    species_rows = json.loads((catalog_dir / "species.json").read_text(encoding="utf-8"))
+    move_rows = json.loads((catalog_dir / "moves.json").read_text(encoding="utf-8"))
+    item_rows = json.loads((catalog_dir / "items.json").read_text(encoding="utf-8"))
+    species_by_name = {
+        _showdown_key(row["name"]): row
+        for row in species_rows
+    }
+    move_by_name = {
+        _showdown_key(row["name"]): row
+        for row in move_rows
+    }
+    item_by_name = {
+        _showdown_key(row["name"]): row
+        for row in item_rows
+    }
+
+    source = ROOT / "data" / "tre" / "jefes" / "jefes_hard_limpios.json"
+    raw = json.loads(source.read_text(encoding="utf-8"))
+    battles = []
+    for battle in raw.get("battles", []):
+        team = []
+        for mon in battle.get("equipo", []):
+            species = species_by_name.get(_showdown_key(mon.get("especie") or mon.get("nombre")))
+            if not species:
+                continue
+            moves = []
+            for move_name in mon.get("movimientos", []):
+                move = move_by_name.get(_showdown_key(move_name))
+                if move:
+                    moves.append(move["id"])
+            item = item_by_name.get(_showdown_key(mon.get("objeto")))
+            ability_slot = 1
+            team.append({
+                "species": species["id"],
+                "level": int(mon.get("nivel") or 50),
+                "item": item["id"] if item else 0,
+                "moves": moves[:4],
+                "abilitySlot": ability_slot,
+                "nature": 15,
+                "shiny": False,
+                "gender": "",
+                "nickname": mon.get("nombre") or species["name"],
+                "friendship": None,
+                "ppBonuses": 0,
+                "seed": battles.__len__(),
+                "ivs": {"hp": 31, "atk": 31, "def": 31, "spe": 31, "spa": 31, "spd": 31},
+                "evs": {"hp": 0, "atk": 0, "def": 0, "spe": 0, "spa": 0, "spd": 0},
+            })
+        if team:
+            battles.append({
+                "id": battle.get("id"),
+                "trainer": battle.get("entrenador") or "Entrenador",
+                "place": battle.get("lugar") or "",
+                "region": battle.get("region") or "",
+                "season": battle.get("temporada"),
+                "category": battle.get("categoria") or "",
+                "difficulty": battle.get("dificultad") or "hard",
+                "team": team,
+            })
+    return {"battles": battles, "total": len(battles)}
+
+
+def _porybattle_settings_path():
+    return UPLOAD_DIR / "settings.json"
+
+
+def _porybattle_settings_load():
+    path = _porybattle_settings_path()
+    defaults = {
+        "language": "es",
+        "speed": "normal",
+        "idleFrames": 0,
+        "animations": True,
+        "effects": True,
+        "scanlines": True,
+        "scale": "fit",
+    }
+    if not path.is_file():
+        return defaults
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return defaults
+    return {**defaults, **saved}
 
 
 def _handle_porybattle_upload(handler):
@@ -690,6 +782,13 @@ class Handler(SimpleHTTPRequestHandler):
                 return _json(self, 200, _porybattle_catalogs())
             except (OSError, json.JSONDecodeError) as exc:
                 return _json(self, 500, {"error": "catálogos_porybattle", "detalle": str(exc)})
+        if path == "/api/porybattle/battles":
+            try:
+                return _json(self, 200, _porybattle_battle_dex())
+            except (OSError, json.JSONDecodeError) as exc:
+                return _json(self, 500, {"error": "dex_combates", "detalle": str(exc)})
+        if path == "/api/porybattle/settings":
+            return _json(self, 200, _porybattle_settings_load())
         if path == "/api/salud":
             return _json(self, 200, _salud_dex())
         if _dispatch_plugin_route(self, "GET", path, {}):
@@ -1513,6 +1612,16 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/porybattle/upload":
             return _handle_porybattle_upload(self)
         data = _read_json(self)
+        if path == "/api/porybattle/settings":
+            allowed = {"language", "speed", "idleFrames", "animations", "effects", "scanlines", "scale"}
+            saved = {key: value for key, value in (data or {}).items() if key in allowed}
+            settings = {**_porybattle_settings_load(), **saved}
+            UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+            _porybattle_settings_path().write_text(
+                json.dumps(settings, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            return _json(self, 200, settings)
         if path == "/api/porybattle/rom/start":
             try:
                 from plugins.porybattle.rom.porybattle_rom_client import RomBattleClient, RomError

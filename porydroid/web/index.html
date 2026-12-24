@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
 <meta name="theme-color" content="#0a0e14"/>
 <title>Porydroid</title>
+<link rel="stylesheet" href="/assets/porybattle-gba.css"/>
 <style>
 
 
@@ -1433,41 +1434,7 @@ nav.bottom .ic{font-size:18px;line-height:1;display:block}
 
   <!-- PORYBATTLE -->
   <section class="view" id="v-porybattle">
-    <div class="card">
-      <h2>PoryBattle</h2>
-      <p class="muted">Motor TRE real para combatir con la ROM y cargar el equipo desde un save.</p>
-      <div id="pb-rom-status" class="muted">Consultando ROM…</div>
-      <div id="pb-save-status" class="muted">Consultando save…</div>
-      <div id="pb-engine-status" class="muted">Consultando motor…</div>
-      <button type="button" class="btn btn-secondary" style="width:100%;margin-top:10px" onclick="loadPoryBattleStatus()">Actualizar estado</button>
-    </div>
-    <div class="card">
-      <h2>Cargar save</h2>
-      <p class="muted">Selecciona el archivo `.sav` para leer sus Pokémon.</p>
-      <label for="pb-save-file">Save .sav</label>
-      <input type="file" id="pb-save-file" accept=".sav,application/octet-stream"/>
-      <button type="button" class="btn btn-primary" style="width:100%;margin-top:8px" onclick="uploadPoryBattleFile('save')">Subir save</button>
-      <div id="pb-upload-status" class="muted" style="margin-top:10px">Sin archivos cargados.</div>
-    </div>
-    <div class="card">
-      <h2>Simulador de combate real</h2>
-      <p class="muted">Inicia un combate 1v1 usando la ROM instalada. Cada acción se ejecuta en el emulador real.</p>
-      <h3>Equipo del jugador</h3>
-      <p class="muted">Configura hasta seis Pokémon desde cero o carga uno directamente del save.</p>
-      <div id="pb-team-slots" style="display:grid;gap:8px"></div>
-      <button type="button" class="btn btn-secondary" style="width:100%;margin-top:8px" onclick="openShowdownImportFlow('porybattle')">Importar equipo Showdown al jugador</button>
-      <h3>Equipo del rival</h3>
-      <p class="muted">Configura hasta seis Pokémon desde cero o carga uno directamente del save.</p>
-      <div id="pb-enemy-team-slots" style="display:grid;gap:8px"></div>
-      <button type="button" class="btn btn-secondary" style="width:100%;margin-top:8px" onclick="loadPoryBattleTeam()">Actualizar catálogos y save</button>
-      <div id="pb-rom-battle-status" class="muted">Combate no iniciado.</div>
-      <canvas id="pb-rom-screen" width="480" height="320" style="display:block;width:100%;max-width:480px;aspect-ratio:3/2;margin:10px auto;background:#000;border:2px solid var(--border);border-radius:8px"></canvas>
-      <div id="pb-rom-state" style="margin-top:10px"></div>
-      <div id="pb-rom-actions" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"></div>
-      <div id="pb-rom-log" class="muted" style="margin-top:10px;max-height:180px;overflow:auto"></div>
-      <button type="button" id="pb-rom-start" class="btn btn-primary" style="width:100%;margin-top:10px" onclick="startPoryBattleRom()">Iniciar combate real</button>
-      <button type="button" class="btn btn-secondary" style="width:100%;margin-top:8px" onclick="resetPoryBattleRom()">Reiniciar combate</button>
-    </div>
+    <div id="porybattle-gba-app" aria-label="PoryBattle modo consola"></div>
   </section>
 
   <!-- SAVES -->
@@ -6472,5 +6439,6 @@ async function rankerValidate(){
   </div>
 </div>
 
+<script src="/assets/porybattle-gba.js"></script>
 </body>
 </html>

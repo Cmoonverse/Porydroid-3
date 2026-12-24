@@ -66,9 +66,13 @@ class PoryBattleCatalogTests(unittest.TestCase):
         self.assertEqual("Terremoto", catalogs["moveAliases"]["earthquake"])
         self.assertEqual("Cinta Elegida", catalogs["itemAliases"]["choiceband"])
         self.assertEqual(
-            {"id", "name", "abilities", "levelUpMoves", "teachableMoves", "eggMoves"},
+            {
+                "id", "name", "abilities", "levelUpMoves", "teachableMoves", "eggMoves",
+                "baseStats", "types", "category", "natDex",
+            },
             set(catalogs["species"][0]),
         )
+        self.assertIn("hp", catalogs["species"][0]["baseStats"])
 
 
 if __name__ == "__main__":
