@@ -3513,15 +3513,18 @@ let _sdContext = 'team'; // team | analyze | porybattle
 function openShowdownImportFlow(ctx){
   _sdContext = ctx || 'team';
   _sdMode = 'full';
+  _selectedTreBattle = null;
   const modal = document.getElementById('showdown-modal');
   const stepMode = document.getElementById('sd-step-mode');
   const stepPaste = document.getElementById('sd-step-paste');
+  const stepTre = document.getElementById('sd-step-tre');
   const title = document.getElementById('sd-title');
   const ta = document.getElementById('sd-text');
   if(title) title.textContent = 'Importar Showdown';
   if(ta) ta.value = '';
   if(stepMode) stepMode.classList.remove('hidden');
   if(stepPaste) stepPaste.classList.add('hidden');
+  if(stepTre) stepTre.classList.add('hidden');
   const slotRow = document.getElementById('sd-slot-row');
   if(slotRow) slotRow.classList.add('hidden');
   // Análisis individual: solo un mon, salta elección de equipo completo
@@ -3544,16 +3547,21 @@ function openShowdownImportFlow(ctx){
   if(modal) modal.style.display = 'flex';
 }
 function sdChooseMode(mode){
-  _sdMode = mode === 'single' ? 'single' : 'full';
+  _sdMode = mode === 'single' ? 'single' : (mode === 'tre' ? 'tre' : 'full');
   const stepMode = document.getElementById('sd-step-mode');
   const stepPaste = document.getElementById('sd-step-paste');
+  const stepTre = document.getElementById('sd-step-tre');
   const help = document.getElementById('sd-help');
   const slotRow = document.getElementById('sd-slot-row');
   if(stepMode) stepMode.classList.add('hidden');
-  if(stepPaste) stepPaste.classList.remove('hidden');
+  if(stepPaste) stepPaste.classList.toggle('hidden', mode === 'tre');
+  if(stepTre) stepTre.classList.toggle('hidden', mode !== 'tre');
   if(_sdMode === 'single'){
     if(help) help.textContent = 'Pega UN Pokémon. Elige el slot donde va.';
     if(slotRow) slotRow.classList.remove('hidden');
+  } else if(_sdMode === 'tre'){
+    if(slotRow) slotRow.classList.add('hidden');
+    searchTreTeams('');
   } else {
     if(help) help.textContent = 'Pega el equipo completo (hasta 6). Se cargan en los slots en orden.';
     if(slotRow) slotRow.classList.add('hidden');
@@ -3563,7 +3571,108 @@ function closeShowdownImport(){
   const modal = document.getElementById('showdown-modal');
   if(modal) modal.style.display = 'none';
 }
+let _selectedTreBattle = null;
+
+async function searchTreTeams(query){
+  const box = document.getElementById('sd-tre-results');
+  if(!box) return;
+  box.innerHTML = '<div class="muted" style="padding:8px">Buscando equipos…</div>';
+  try{
+    const res = await api('/api/battles?q='+encodeURIComponent(query||'')+(query?'':'&season='));
+    const rows = (res.battles || []).slice(0,30);
+    if(!rows.length){
+      box.innerHTML = '<div class="muted" style="padding:8px">No hay equipos para esa búsqueda.</div>';
+      return;
+    }
+    box.innerHTML = rows.map((b,i)=>{
+      const names=(b.team||[]).map(m=>m.name).filter(Boolean);
+      const safe=JSON.stringify(b).replace(/</g,'\\u003c');
+      return '<button type="button" class="btn btn-secondary" style="width:100%;text-align:left;margin-bottom:6px;white-space:normal" '+
+        'onclick="selectTreTeam('+i+',this)" data-battle="'+encodeURIComponent(safe)+'">'+
+        '<b>T'+(b.season||'?')+' · '+rkEsc(b.trainer||b.location||'Entrenador')+'</b>'+
+        '<div class="muted" style="font-size:12px">'+names.map(rkEsc).join(' · ')+'</div></button>';
+    }).join('');
+  }catch(e){
+    box.innerHTML = '<div class="muted" style="padding:8px;color:#c44536">'+rkEsc(e.message||String(e))+'</div>';
+  }
+}
+
+function selectTreTeam(index, button){
+  try{
+    _selectedTreBattle = JSON.parse(decodeURIComponent(button.dataset.battle||'%7B%7D'));
+  }catch(_e){
+    _selectedTreBattle = null;
+  }
+  document.querySelectorAll('#sd-tre-results button').forEach(b=>b.style.borderColor='');
+  if(button) button.style.borderColor='var(--cyan)';
+  toast(_selectedTreBattle?'Equipo seleccionado':'No se pudo seleccionar el equipo');
+}
+
+function treMonToTeamMon(mon){
+  const evIn = mon.evs || {};
+  const evKeys={h:['h','hp'],a:['a','atk'],d:['d','def'],sa:['sa','spa'],sd:['sd','spd'],s:['s','spe']};
+  const evs={};
+  if(typeof evIn==='object'){
+    Object.entries(evKeys).forEach(([out,keys])=>{
+      const key=keys.find(k=>evIn[k]!=null);
+      evs[out]=key? (Number(evIn[key]||0)||0) : 0;
+    });
+  }else{
+    Object.keys(evKeys).forEach(k=>evs[k]=0);
+    const evLabels={ps:'h',psa:'h','at':'a',atk:'a','def':'d','at esp':'sa','at esp.':'sa','esp ataque':'sa','def esp':'sd','def esp.':'sd','vel':'s',spe:'s'};
+    String(evIn||'').split(',').forEach(part=>{
+      const m=part.trim().match(/(\d+)\s+(.+)/);
+      if(!m) return;
+      const raw=m[2].toLowerCase().replace(/\./g,'').trim();
+      const key=evLabels[raw];
+      if(key) evs[key]=Math.max(0,Math.min(252,parseInt(m[1],10)||0));
+    });
+  }
+  const ivIn=mon.ivs||{};
+  const ivKeys={h:['h','hp'],a:['a','atk'],d:['d','def'],sa:['sa','spa'],sd:['sd','spd'],s:['s','spe']};
+  const ivs={};
+  if(typeof ivIn==='object'){
+    Object.entries(ivKeys).forEach(([out,keys])=>{
+      const key=keys.find(k=>ivIn[k]!=null);
+      ivs[out]=key? (Math.max(0,Math.min(31,Number(ivIn[key]||31)||31))) : 31;
+    });
+  }else{
+    const ivMatch=String(ivIn||'').match(/(\d+)\s*\/\s*(\d+)/);
+    const ivValue=ivMatch?Math.max(0,Math.min(31,parseInt(ivMatch[1],10)||31)):31;
+    Object.keys(ivKeys).forEach(k=>ivs[k]=ivValue);
+  }
+  return {
+    name: mon.species_tre || mon.name_tre || mon.name || '',
+    level: Number(mon.level||50),
+    item: mon.item_tre || mon.item || '',
+    ability: mon.ability_tre || mon.ability || '',
+    nature: mon.nature || '',
+    moves: (mon.moves_tre || mon.moves || []).slice(0,4),
+    evs,
+    ivs,
+  };
+}
+
 async function confirmShowdownImport(){
+  if(_sdMode === 'tre'){
+    if(!_selectedTreBattle || !(_selectedTreBattle.team||[]).length){
+      toast('Selecciona un equipo de la guía TRE');
+      return;
+    }
+    ensureTeam();
+    const mons=(_selectedTreBattle.team||[]).slice(0,6).map(treMonToTeamMon);
+    for(let i=0;i<6;i++){
+      if(mons[i]){
+        mons[i].name = await resolveSpeciesAgainstDex(mons[i].name);
+      }
+      team[i]=mons[i]||null;
+    }
+    teamIdx=0;
+    try{ show('team'); }catch(_e){ renderTeamSlots(); }
+    toast('Equipo TRE importado ('+mons.length+' Pokémon)');
+    closeShowdownImport();
+    return;
+  }
   const ta = document.getElementById('sd-text');
   const text = (ta && ta.value) || '';
   const mons = parseShowdownTeam(text);
@@ -6424,6 +6533,7 @@ async function rankerValidate(){
       <p class="muted" style="font-size:13px">¿Qué quieres importar?</p>
       <button type="button" class="btn btn-primary" style="width:100%;margin-bottom:8px" onclick="sdChooseMode('full')">Equipo completo (hasta 6)</button>
       <button type="button" class="btn btn-secondary" style="width:100%;margin-bottom:8px" onclick="sdChooseMode('single')">Un solo Pokémon</button>
+      <button type="button" class="btn btn-secondary" style="width:100%;margin-bottom:8px" onclick="sdChooseMode('tre')">Equipo de la guía TRE</button>
       <button type="button" class="btn" style="width:100%" onclick="closeShowdownImport()">Cancelar</button>
     </div>
     <div id="sd-step-paste" class="hidden">
@@ -6438,6 +6548,15 @@ async function rankerValidate(){
       </div>
       <div class="row" style="margin-top:10px;gap:8px">
         <button type="button" class="btn btn-primary" style="flex:1" onclick="confirmShowdownImport()">Importar</button>
+        <button type="button" class="btn btn-secondary" style="flex:1" onclick="closeShowdownImport()">Cancelar</button>
+      </div>
+    </div>
+    <div id="sd-step-tre" class="hidden">
+      <p class="muted" style="font-size:13px;margin:0 0 8px">Busca un entrenador o Pokémon y selecciona su equipo.</p>
+      <input id="sd-tre-query" placeholder="Entrenador, región o Pokémon…" oninput="clearTimeout(window.sdTreTimer);window.sdTreTimer=setTimeout(()=>searchTreTeams(this.value),180)"/>
+      <div id="sd-tre-results" style="max-height:52vh;overflow:auto;margin-top:8px"></div>
+      <div class="row" style="margin-top:10px;gap:8px">
+        <button type="button" class="btn btn-primary" style="flex:1" onclick="confirmShowdownImport()">Importar equipo</button>
         <button type="button" class="btn btn-secondary" style="flex:1" onclick="closeShowdownImport()">Cancelar</button>
       </div>
     </div>

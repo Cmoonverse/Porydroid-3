@@ -104,6 +104,7 @@ function createHandler(opts = {}) {
         }
         const frames = Math.max(1, Math.min(120, Number(p.frames || 1) | 0));
         battle.e.run(frames, true);
+        battle.frames = (Number.isFinite(Number(battle.frames)) ? Number(battle.frames) : 0) + frames;
         return {
           width: 240,
           height: 160,

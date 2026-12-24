@@ -1747,7 +1747,8 @@ class Handler(SimpleHTTPRequestHandler):
                             "team": [
                                 dict({"name": m.get("name"), "level": m.get("level"),
                                       "item": m.get("item"), "ability": m.get("ability"),
-                                      "nature": m.get("nature"), "moves": m.get("moves") or []},
+                                      "nature": m.get("nature"), "moves": m.get("moves") or [],
+                                      "evs": m.get("evs") or {}, "ivs": m.get("ivs") or {}},
                                      **boss_names.normalize_mon(m, b.get("id")))
                                 for m in team[:6]
                             ],

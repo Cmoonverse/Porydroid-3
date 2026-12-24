@@ -24,7 +24,12 @@
     legalActions:[],
     battleActionIndex:0,
     heldBattleKeys:new Set(),
-    battleFrameTimer:null
+    battleFrameTimer:null,
+    battleFrameRequest:null,
+    battleFrameInFlight:false,
+    romSourceCanvas:null,
+    romSourceContext:null,
+    romSourceImage:null
   };
 
   function esc(value){
@@ -381,15 +386,24 @@
     const canvas=document.getElementById("pb-rom-screen");
     if(canvas&&data&&data.rgba){
       const bytes=Uint8Array.from(atob(data.rgba),c=>c.charCodeAt(0));
-      const source=document.createElement("canvas");
-      source.width=data.width||240;source.height=data.height||160;
-      const sourceContext=source.getContext("2d");
-      const image=sourceContext.createImageData(source.width,source.height);
-      image.data.set(bytes);sourceContext.putImageData(image,0,0);
+      const width=data.width||240;
+      const height=data.height||160;
+      if(!state.romSourceCanvas||state.romSourceCanvas.width!==width||state.romSourceCanvas.height!==height){
+        state.romSourceCanvas=document.createElement("canvas");
+        state.romSourceCanvas.width=width;
+        state.romSourceCanvas.height=height;
+        state.romSourceContext=state.romSourceCanvas.getContext("2d",{alpha:false});
+        state.romSourceImage=null;
+      }
+      if(!state.romSourceImage||state.romSourceImage.width!==width||state.romSourceImage.height!==height){
+        state.romSourceImage=state.romSourceContext.createImageData(width,height);
+      }
+      state.romSourceImage.data.set(bytes);
+      state.romSourceContext.putImageData(state.romSourceImage,0,0);
       const context=canvas.getContext("2d");
       context.imageSmoothingEnabled=false;
       context.clearRect(0,0,canvas.width,canvas.height);
-      context.drawImage(source,0,0,canvas.width,canvas.height);
+      context.drawImage(state.romSourceCanvas,0,0,canvas.width,canvas.height);
     }
   }
 
@@ -778,9 +792,6 @@
   async function startBattleSequence(){
     document.body.classList.add("pb-battle-landscape");
     try{
-      if(document.documentElement.requestFullscreen && !document.fullscreenElement){
-        await document.documentElement.requestFullscreen();
-      }
       if(screen.orientation?.lock){
         await screen.orientation.lock("landscape").catch(()=>{});
       }
@@ -815,14 +826,21 @@
   }
 
   function startRomFrameLoop(){
-    if(state.battleFrameTimer)clearInterval(state.battleFrameTimer);
-    state.battleFrameTimer=setInterval(async()=>{
-      if(!state.battleId||state.screen!=="battle")return;
+    if(state.battleFrameRequest)cancelAnimationFrame(state.battleFrameRequest);
+    state.battleFrameInFlight=false;
+    let nextFrameTime=0;
+    const tick=async(now)=>{
+      state.battleFrameRequest=requestAnimationFrame(tick);
+      if(!state.battleId||state.screen!=="battle"||state.battleFrameInFlight||now<nextFrameTime)return;
+      nextFrameTime=now+16.67;
+      state.battleFrameInFlight=true;
       try{
-        const data=await api("/api/porybattle/rom/frame",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({battle_id:state.battleId,frames:2})});
-        drawRomFrame(data);
+        const data=await api("/api/porybattle/rom/frame",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({battle_id:state.battleId,frames:6})});
+        if(state.battleId&&state.screen==="battle")drawRomFrame(data);
       }catch(_){}
-    },32);
+      finally{state.battleFrameInFlight=false;}
+    };
+    state.battleFrameRequest=requestAnimationFrame(tick);
   }
 
   function highlightBattleAction(){
@@ -857,6 +875,8 @@
   }
 
   async function resetBattle(){
+    if(state.battleFrameRequest){cancelAnimationFrame(state.battleFrameRequest);state.battleFrameRequest=null;}
+    state.battleFrameInFlight=false;
     if(state.battleFrameTimer){clearInterval(state.battleFrameTimer);state.battleFrameTimer=null;}
     if(state.battleId){
       try{await api("/api/porybattle/rom/reset",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});}catch(_){}
