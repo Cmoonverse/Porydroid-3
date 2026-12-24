@@ -1468,14 +1468,6 @@ nav.bottom .ic{font-size:18px;line-height:1;display:block}
   </section>
 </main>
 
-<nav class="bottom" aria-label="Navegación principal">
-  <button type="button" data-v="home" onclick="navGo('home')"><span class="ic">🏠</span><span class="lb">Inicio</span></button>
-  <button type="button" data-v="team" onclick="navGo('team')"><span class="ic">👥</span><span class="lb">Equipo</span></button>
-  <button type="button" data-v="ranker" onclick="navGo('ranker')"><span class="ic">🏅</span><span class="lb">Ranker</span></button>
-  <button type="button" data-v="dex" onclick="navGo('dex')"><span class="ic">📖</span><span class="lb">Dex</span></button>
-  <button type="button" data-v="calc" onclick="navGo('calc')"><span class="ic">🧮</span><span class="lb">Daño</span></button>
-  <button type="button" data-v="porybattle" onclick="navGo('porybattle')"><span class="ic">⚔️</span><span class="lb">PoryBattle</span></button>
-</nav>
 <script>
 const WALLPAPERS = [
   'field_bg.png','city_bg.png','cave1_bg.png','cave2_bg.png','cave3_bg.png',
@@ -2215,7 +2207,10 @@ function show(name){
       if(name==='team'){ try{ if(window.teamMode==null) chooseTeamMode(null); ensureTeam(); renderTeamSlots(); }catch(e){ console.error(e); try{toast('Error team: '+e.message);}catch(_e){} var ed=document.getElementById('t-editor'); if(ed) ed.innerHTML='<div class="muted">'+e.message+'</div>'; } }
       if(name==='dex') { try{ setDexTab(dexTab||'poke'); }catch(e){} }
       if(name==='ranker'){ try{ rankerInit(); }catch(e){ console.error(e); } }
-      if(name==='porybattle'){ try{ loadPoryBattleStatus(); loadPoryBattleTeam(); }catch(e){ console.error(e); } }
+      if(name==='porybattle'){
+        try{ loadPoryBattleStatus(); loadPoryBattleTeam(); }catch(e){ console.error(e); }
+        try{ if(typeof window.startPoryBattleBoot==='function') window.startPoryBattleBoot(); }catch(e){ console.error(e); }
+      }
     if(name==='team'){ try{ const w=$('team-workspace'); if(w) w.classList.remove('hidden'); const p=$('team-mode-pick'); if(p) p.classList.add('hidden'); if(typeof chooseTeamMode==='function'){ try{ chooseTeamMode('sim'); }catch(_c){} } }catch(e){} }
       try{ window.scrollTo(0,0); }catch(e){}
     }catch(e){ console.error('activate', e); }

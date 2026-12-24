@@ -131,18 +131,30 @@
     </div>`;
   }
 
-  function mount(){
-    app.innerHTML=shellHtml();
-    document.body.classList.add("pb-mode");
+  function startBoot(){
+    state.screen="boot";
     const stage=document.getElementById("pb-stage");
+    if(!stage)return;
     stage.innerHTML=bootHtml();
-    bindGamepad();
     setTimeout(()=>{
       const boot=document.getElementById("pb-boot");
       if(boot)boot.classList.add("fade");
-      setTimeout(()=>{state.screen="menu";render();},450);
+      setTimeout(()=>{
+        if(!document.body.classList.contains("pb-mode"))return;
+        state.screen="menu";
+        render();
+      },450);
     },2100);
   }
+
+  function mount(){
+    app.innerHTML=shellHtml();
+    document.body.classList.add("pb-mode");
+    bindGamepad();
+    startBoot();
+  }
+
+  window.startPoryBattleBoot=startBoot;
 
   function render(){
     const stage=document.getElementById("pb-stage");
