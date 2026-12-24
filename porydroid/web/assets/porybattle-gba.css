@@ -106,7 +106,7 @@ body.pb-mode main{max-width:1000px;padding:8px;margin:0 auto}
     text-shadow:0 2px 3px #000}
   .pb-dpad{position:absolute;left:6px;bottom:14px;display:grid;
   grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:3px;margin:0}
-  .pb-face{position:absolute;right:20px;bottom:10px;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:0}
+  .pb-face{position:absolute;right:15px;bottom:10px;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:0}
   .pb-small{position:absolute;left:calc(50% + 21px);top:auto;bottom:8px;transform:translateX(-50%);
   display:grid;grid-template-columns:repeat(2,72px);gap:14px;width:auto}
 .pb-gamebtn{border:2px solid #55667d;background:#1d2b40;color:#eef5ff;font-family:"Press Start 2P",monospace;
@@ -127,7 +127,7 @@ body.pb-mode main{max-width:1000px;padding:8px;margin:0 auto}
   .pb-team-layout,.pb-pc-layout{grid-template-columns:180px 1fr}
   .pb-pc-grid{grid-template-columns:repeat(5,1fr)}
   .pb-dpad{left:4px;grid-template-columns:repeat(3,38px);grid-template-rows:repeat(3,38px)}
-  .pb-face{right:16px;bottom:10px;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:0}
+  .pb-face{right:11px;bottom:10px;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:0}
   .pb-a,.pb-b,.pb-l,.pb-r{width:40px;height:40px}
   .pb-small{left:calc(50% + 21px);top:auto;bottom:8px;grid-template-columns:repeat(2,58px);gap:8px}
   .pb-small button{height:30px}
